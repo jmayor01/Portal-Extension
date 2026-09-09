@@ -824,8 +824,48 @@ function updatePage() {
   handleAutoRefresh();
 }
 
+// ============================================================
+// LICENSE / FINGERPRINT GATE
+// Nothing above this point runs any actual portal feature —
+// updatePage() and autoTaskLog() are the entry points for every
+// plugin in this file. Gate them behind LicenseGuard (from
+// auth.js) so an unregistered machine fingerprint never gets to
+// execute real functionality, it only ever sees the locked
+// banner and a prompt to activate.
+// ============================================================
+
+async function runIfLicensed() {
+  const licensed = await LicenseGuard.isLicensed();
+
+  if (!licensed) {
+    LicenseGuard.showLockedBanner();
+    return;
+  }
+
+  const banner = document.getElementById("__fod-locked__");
+  if (banner) banner.remove();
+
+  updatePage();
+  autoTaskLog();
+}
+
 // Apply transformations when the content script is loaded
-updatePage();
-autoTaskLog();
-// Reapply transformations on storage changes
-//chrome.storage.onChanged.addListener(updatePage);
+runIfLicensed();
+
+// Re-check whenever the license/fingerprint state changes (e.g. an
+// admin removes this fingerprint from the allowlist, or license
+// storage gets edited) so access is revoked without waiting for the
+// next full page navigation.
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (
+      changes.licenseActivated ||
+      changes.activatedFingerprint ||
+      changes.licenseToken ||
+      changes.allowedFingerprints
+    ) {
+      runIfLicensed();
+    }
+  });
+}

@@ -182,8 +182,13 @@ document.addEventListener("DOMContentLoaded", function () {
   // Wire up two-way sync for every task-color swatch
   COLOR_FIELDS.forEach((field) => syncColorAndHex(field.picker, field.hex));
 
-  chrome.storage.local.get("licenseActivated", function (data) {
-    if (data.licenseActivated) {
+  // ✅ Gate the popup's real functionality behind LicenseGuard (auth.js),
+  // not just the raw "licenseActivated" flag — this re-validates the
+  // current machine fingerprint against the live allowlist every time
+  // the popup opens, so a fingerprint removed by an admin loses access
+  // immediately instead of the popup trusting a stale local flag.
+  LicenseGuard.isLicensed().then((licensed) => {
+    if (licensed) {
       showMainContent();
     } else {
       chrome.runtime.openOptionsPage();

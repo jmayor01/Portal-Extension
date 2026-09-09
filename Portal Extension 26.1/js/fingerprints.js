@@ -1,0 +1,24 @@
+// ============================================================================
+// fingerprints.js - SINGLE SOURCE OF TRUTH
+// ✅ EDIT THIS FILE ONLY when adding/removing fingerprints
+// ============================================================================
+
+// ⚠️ INCREMENT THIS VERSION EVERY TIME YOU EDIT THE LIST BELOW
+const FINGERPRINT_LIST_VERSION = 1;
+
+// ⚠️ All fingerprints live here
+const DEFAULT_ALLOWED_FINGERPRINTS = [
+  "ddbf05fe262f774297436f9b56c44192faaf16d20696ec9758b9c62967258cd9", // admin
+  "92edad28ee00cf9c07961c36a642532d2b1f2c0a56854b5ec0f7ae348d404f4d",
+  "33d60f9730fa1167295c7a147044e15315d14f190143dd79e51e1c97f0d4c747",
+  "248ac5b148f9fc90df04d65cb9fb3d61712a1b710cce36dd5b53572e02978bdf",
+  "a37654fa73c2e20bffbe548893d6820dee9e887c87ce3b03b61059391aa12778",
+  "68b5ee027a1b8a4e10f143e0dc9378586b91bfb0182b087c117878854a5599f7",
+  "5d07afd7b08aa854934c095522b65a91fb17b78a23349b571f8d0ceff33d4965",
+  "b2423a0b3b1b8ec22fe9990f0f1fda76261d77a1e79d788041c1a929552275bd",
+  "3296044a45c99f317cb2c17992074fd29f4c214ec74c51a7b7487806e4104d77",
+  "05157f910c1e36bc70869cd92172ee98de80d2762bcb66d608ee6d9b481aa4cf",
+  "bdf902f7a3e9da2a7cfc6fdad15810aa69e44f89fcb45d924f07ebacdc993148",
+  "94b24fcab95d5fe84d6f03a83512fb1368fcfc68294515bfed6921cd9c4345c6"
+];
+

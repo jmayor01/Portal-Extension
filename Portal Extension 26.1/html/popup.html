@@ -1,0 +1,2530 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+
+  <meta
+    name="viewport"
+    content="width=450, initial-scale=1.0"
+  />
+
+  <title>Portal Extension Control 26.9.7</title>
+
+  <link rel="stylesheet" href="popup.css" />
+
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"
+  />
+
+  <link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed&family=Bebas+Neue&family=Caveat&family=Cormorant+Garamond&family=Dancing+Script&family=DM+Sans&family=Fira+Code&family=Fira+Sans&family=Great+Vibes&family=Inter&family=JetBrains+Mono&family=Lato&family=Libre+Baskerville&family=Lobster&family=Manrope&family=Merriweather&family=Montserrat&family=Nunito&family=Nunito+Sans&family=Open+Sans&family=Oswald&family=Pacifico&family=Playfair+Display&family=Poppins&family=Raleway&family=Roboto&family=Roboto+Condensed&family=Roboto+Mono&family=Roboto+Slab&family=Satisfy&family=Source+Code+Pro&family=Source+Sans+3&family=Ubuntu&display=swap">
+</head>
+
+<body>
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- =====================================================
+       HEADER
+       ===================================================== -->
+
+  <div class="header">
+    <h1>Portal Extension Control 26.9.7</h1>
+    <h4>Core Application Security CE 26.9</h4>
+  </div>
+
+
+  <div class="container">
+
+
+        <!-- ===================================================
+         TODAY'S TASKS
+         =================================================== -->
+
+  <!-- ===================================================
+     TODAY'S TASKS
+     =================================================== -->
+
+<div class="auto-task-log">
+
+  <!-- Task Header -->
+  <div class="task-header">
+
+    <div class="task-title-area">
+
+      <div class="task-title-icon">
+        <i class="fa fa-clipboard"></i>
+      </div>
+
+      <div>
+        <div class="task-title">
+          Today's Tasks
+        </div>
+
+        <div class="task-subtitle">
+          Track and manage your daily activities
+        </div>
+      </div>
+
+    </div>
+
+    <div class="task-date">
+      <i class="fa fa-calendar"></i>
+      <span id="taskDate">
+        September 6, 2026
+      </span>
+    </div>
+
+  </div>
+
+
+  <!-- Generate DTR -->
+  <button id="generateEmail">
+
+    <i class="fa fa-envelope"></i>
+
+    <span>
+      Generate DTR
+    </span>
+
+  </button>
+
+
+  <!-- Task Table -->
+  <div class="task-table-wrapper">
+
+    <table id="taskTable">
+
+      <thead>
+
+        <tr>
+
+          <th>
+            <i class="fa fa-file-text"></i>
+            <span>Scan ID</span>
+          </th>
+
+          <th>
+            <i class="fa fa-sitemap"></i>
+            <span>Portal</span>
+          </th>
+
+          <th>
+            <i class="fa fa-list"></i>
+            <span>Task Name</span>
+          </th>
+
+          <th>
+            <i class="fa fa-line-chart"></i>
+            <span>Status</span>
+          </th>
+
+          <th>
+            <i class="fa fa-comment"></i>
+            <span>Remarks</span>
+          </th>
+
+          <th class="actions-col">
+            <i class="fa fa-cog"></i>
+            <span>Actions</span>
+          </th>
+
+        </tr>
+
+      </thead>
+
+      <tbody>
+      </tbody>
+
+    </table>
+
+
+    <!-- Empty State -->
+    <div
+      id="taskEmptyState"
+      class="task-empty-state"
+    >
+
+      <div class="empty-icon">
+        <i class="fa fa-inbox"></i>
+      </div>
+
+      <div class="empty-title">
+        No tasks added yet.
+      </div>
+
+      <div class="empty-subtitle">
+        Click "Add Task" to get started.
+      </div>
+
+    </div>
+
+  </div>
+
+
+  <!-- Task Buttons -->
+  <div class="button-container">
+
+    <button id="copyBtn">
+
+      <i class="fa fa-files-o"></i>
+
+      <span>
+        Copy Tasks
+      </span>
+
+    </button>
+
+
+    <button id="saveBtn">
+
+      <i class="fa fa-save"></i>
+
+      <span>
+        Save Tasks
+      </span>
+
+    </button>
+
+
+    <button id="addBtn">
+
+      <i class="fa fa-plus"></i>
+
+      <span>
+        Add Task
+      </span>
+
+    </button>
+
+
+    <button id="clearBtn">
+
+      <i class="fa fa-trash"></i>
+
+      <span>
+        Clear Tasks
+      </span>
+
+    </button>
+
+  </div>
+
+</div>
+
+    <!-- ===================================================
+         ADVANCED SETTINGS BUTTON
+         =================================================== -->
+
+    <button id="toggleSettingsBtn">
+      Show Advanced Settings
+    </button>
+    <button id="toggleSettingsBtn2">
+      Show Settings
+    </button>
+    <div class="separator"></div>
+
+
+    <!-- ===================================================
+         COLOR PICKER / ADVANCED SETTINGS MODULE
+         =================================================== -->
+
+    <div id="moduleColorpick" style="display: none;">
+
+      <!-- =================================================
+           PORTAL ACCOUNTS
+           ================================================= -->
+
+      <div class="section-header">
+        Portal Accounts
+      </div>
+
+
+      <!-- AMS -->
+
+      <div class="section-header subsection-header">
+        AMS PORTAL
+      </div>
+
+      <div class="form-container">
+
+        <div class="form-group">
+          <input
+            type="text"
+            id="amsemail"
+            placeholder="Enter username"
+            title="Enter your username"
+          />
+        </div>
+
+        <div class="form-group">
+          <input
+            type="password"
+            id="amspass"
+            placeholder="Enter your password"
+            title="Enter your password"
+          />
+        </div>
+
+      </div>
+
+
+      <!-- EMEA -->
+
+      <div class="section-header subsection-header">
+        EMEA PORTAL
+      </div>
+
+      <div class="form-container">
+
+        <div class="form-group">
+          <input
+            type="text"
+            id="emeaemail"
+            placeholder="Enter username"
+            title="Enter your username"
+          />
+        </div>
+
+        <div class="form-group">
+          <input
+            type="password"
+            id="emeapass"
+            placeholder="Enter your password"
+            title="Enter your password"
+          />
+        </div>
+
+      </div>
+
+
+      <!-- SGP -->
+
+      <div class="section-header subsection-header">
+        SGP PORTAL
+      </div>
+
+      <div class="form-container">
+
+        <div class="form-group">
+          <input
+            type="text"
+            id="sgpemail"
+            placeholder="Enter username"
+            title="Enter your username"
+          />
+        </div>
+
+        <div class="form-group">
+          <input
+            type="password"
+            id="sgppass"
+            placeholder="Enter your password"
+            title="Enter your password"
+          />
+        </div>
+
+      </div>
+
+
+      <!-- APAC -->
+
+      <div class="section-header subsection-header">
+        APAC PORTAL
+      </div>
+
+      <div class="form-container">
+
+        <div class="form-group">
+          <input
+            type="text"
+            id="apacemail"
+            placeholder="Enter username"
+            title="Enter your username"
+          />
+        </div>
+
+        <div class="form-group">
+          <input
+            type="password"
+            id="apacpass"
+            placeholder="Enter your password"
+            title="Enter your password"
+          />
+        </div>
+
+      </div>
+
+
+      <!-- EU -->
+
+      <div class="section-header subsection-header">
+        EU PORTAL
+      </div>
+
+      <div class="form-container">
+
+        <div class="form-group">
+          <input
+            type="text"
+            id="euemail"
+            placeholder="Enter username"
+            title="Enter your username"
+          />
+        </div>
+
+        <div class="form-group">
+          <input
+            type="password"
+            id="eupass"
+            placeholder="Enter your password"
+            title="Enter your password"
+          />
+        </div>
+
+      </div>
+
+
+      <div class="button-container">
+
+        <button id="savecreds">
+          Save Credential
+        </button>
+
+        <button id="resetcreds">
+          Reset Credential
+        </button>
+
+      </div>
+
+
+      <div class="separator"></div>
+
+
+      <!-- =================================================
+           FONT STYLE
+           ================================================= -->
+
+      <div class="section-header">
+        Change Font Style
+      </div>
+
+      <div class="color-picker-container">
+
+        <div class="picker-row">
+
+          <label for="fontSelector">
+            Select Font Style:
+          </label>
+
+          <div class="input-group">
+
+            <select id="fontSelector">
+
+  <!-- ==============================
+       DEFAULT / SYSTEM
+       ============================== -->
+
+  <option
+    value="Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
+  >
+    Default - Roboto
+  </option>
+
+  <option value="Arial, sans-serif">
+    Arial
+  </option>
+
+  <option value="Helvetica, Arial, sans-serif">
+    Helvetica
+  </option>
+
+  <option value="Verdana, sans-serif">
+    Verdana
+  </option>
+
+  <option value="Tahoma, sans-serif">
+    Tahoma
+  </option>
+
+  <option value="'Trebuchet MS', sans-serif">
+    Trebuchet MS
+  </option>
+
+  <option value="'Segoe UI', sans-serif">
+    Segoe UI
+  </option>
+
+  <option value="Calibri, Candara, sans-serif">
+    Calibri
+  </option>
+
+  <option value="'Century Gothic', CenturyGothic, sans-serif">
+    Century Gothic
+  </option>
+
+
+  <!-- ==============================
+       MODERN / GOOGLE-STYLE FONTS
+       ============================== -->
+
+  <option value="'Open Sans', sans-serif">
+    Open Sans
+  </option>
+
+  <option value="'Montserrat', sans-serif">
+    Montserrat
+  </option>
+
+  <option value="'Poppins', sans-serif">
+    Poppins
+  </option>
+
+  <option value="'Raleway', sans-serif">
+    Raleway
+  </option>
+
+  <option value="'Lato', sans-serif">
+    Lato
+  </option>
+
+  <option value="'Nunito', sans-serif">
+    Nunito
+  </option>
+
+  <option value="'Nunito Sans', sans-serif">
+    Nunito Sans
+  </option>
+
+  <option value="'Roboto Slab', serif">
+    Roboto Slab
+  </option>
+
+  <option value="'Roboto Condensed', sans-serif">
+    Roboto Condensed
+  </option>
+
+  <option value="'Roboto Mono', monospace">
+    Roboto Mono
+  </option>
+
+  <option value="'Inter', sans-serif">
+    Inter
+  </option>
+
+  <option value="'Ubuntu', sans-serif">
+    Ubuntu
+  </option>
+
+  <option value="'Noto Sans', sans-serif">
+    Noto Sans
+  </option>
+
+  <option value="'Fira Sans', sans-serif">
+    Fira Sans
+  </option>
+
+  <option value="'Work Sans', sans-serif">
+    Work Sans
+  </option>
+
+  <option value="'Source Sans 3', sans-serif">
+    Source Sans 3
+  </option>
+
+  <option value="'DM Sans', sans-serif">
+    DM Sans
+  </option>
+
+  <option value="'Manrope', sans-serif">
+    Manrope
+  </option>
+
+
+  <!-- ==============================
+       SERIF
+       ============================== -->
+
+  <option value="Georgia, serif">
+    Georgia
+  </option>
+
+  <option value="'Times New Roman', Times, serif">
+    Times New Roman
+  </option>
+
+  <option value="'Times', serif">
+    Times
+  </option>
+
+  <option value="'Garamond', serif">
+    Garamond
+  </option>
+
+  <option value="'Palatino Linotype', 'Book Antiqua', Palatino, serif">
+    Palatino
+  </option>
+
+  <option value="'Book Antiqua', Palatino, serif">
+    Book Antiqua
+  </option>
+
+  <option value="'Baskerville', 'Times New Roman', serif">
+    Baskerville
+  </option>
+
+  <option value="'Bodoni MT', Didot, serif">
+    Bodoni
+  </option>
+
+  <option value="'Cambria', Georgia, serif">
+    Cambria
+  </option>
+
+  <option value="'Constantia', Georgia, serif">
+    Constantia
+  </option>
+
+  <option value="'Merriweather', Georgia, serif">
+    Merriweather
+  </option>
+
+  <option value="'Playfair Display', Georgia, serif">
+    Playfair Display
+  </option>
+
+  <option value="'Libre Baskerville', Georgia, serif">
+    Libre Baskerville
+  </option>
+
+  <option value="'Cormorant Garamond', Georgia, serif">
+    Cormorant Garamond
+  </option>
+
+
+  <!-- ==============================
+       MONOSPACE / CODE
+       ============================== -->
+
+  <option
+    value="'Courier New', Courier, 'Lucida Sans Typewriter', monospace"
+  >
+    Courier New
+  </option>
+
+  <option value="'Lucida Console', Monaco, monospace">
+    Lucida Console
+  </option>
+
+  <option value="Consolas, 'Courier New', monospace">
+    Consolas
+  </option>
+
+  <option value="Monaco, Consolas, monospace">
+    Monaco
+  </option>
+
+  <option value="'Source Code Pro', monospace">
+    Source Code Pro
+  </option>
+
+  <option value="'Fira Code', monospace">
+    Fira Code
+  </option>
+
+  <option value="'JetBrains Mono', monospace">
+    JetBrains Mono
+  </option>
+
+
+  <!-- ==============================
+       DISPLAY / HEAVY
+       ============================== -->
+
+  <option value="Impact, sans-serif">
+    Impact
+  </option>
+
+  <option value="'Franklin Gothic Medium', Arial, sans-serif">
+    Franklin Gothic Medium
+  </option>
+
+  <option value="'Arial Black', Arial, sans-serif">
+    Arial Black
+  </option>
+
+  <option value="'Arial Narrow', Arial, sans-serif">
+    Arial Narrow
+  </option>
+
+  <option value="'Oswald', sans-serif">
+    Oswald
+  </option>
+
+  <option value="'Bebas Neue', sans-serif">
+    Bebas Neue
+  </option>
+
+  <option value="'Anton', sans-serif">
+    Anton
+  </option>
+
+  <option value="'Barlow Condensed', sans-serif">
+    Barlow Condensed
+  </option>
+
+
+  <!-- ==============================
+       HANDWRITING / CREATIVE
+       ============================== -->
+
+  <option value="'Comic Sans MS', cursive">
+    Comic Sans MS
+  </option>
+
+  <option value="'Pacifico', cursive">
+    Pacifico
+  </option>
+
+  <option value="'Dancing Script', cursive">
+    Dancing Script
+  </option>
+
+  <option value="'Caveat', cursive">
+    Caveat
+  </option>
+
+  <option value="'Lobster', cursive">
+    Lobster
+  </option>
+
+  <option value="'Satisfy', cursive">
+    Satisfy
+  </option>
+
+  <option value="'Great Vibes', cursive">
+    Great Vibes
+  </option>
+
+
+  <!-- ==============================
+       OTHER
+       ============================== -->
+
+  <option value="'Optima', 'Segoe UI', sans-serif">
+    Optima
+  </option>
+
+  <option value="'Gill Sans', 'Trebuchet MS', sans-serif">
+    Gill Sans
+  </option>
+
+  <option value="'Futura', 'Century Gothic', sans-serif">
+    Futura
+  </option>
+
+  <option value="'Copperplate', 'Copperplate Gothic Light', serif">
+    Copperplate
+  </option>
+
+  <option value="'Rockwell', 'Courier New', serif">
+    Rockwell
+  </option>
+
+  <option value="'Perpetua', Georgia, serif">
+    Perpetua
+  </option>
+
+</select>
+
+          </div>
+
+        </div>
+
+
+        <div class="picker-row">
+
+          <div id="textPreview">
+            This is a sample text.
+          </div>
+
+        </div>
+
+      </div>
+
+
+      <div class="button-container">
+
+        <button id="savefConfig">
+          Save Fontstyle Configuration
+        </button>
+
+        <button id="resetfConfig">
+          Reset Fontstyle color
+        </button>
+
+      </div>
+
+
+      <div class="separator"></div>
+
+
+      <!-- =================================================
+           COLOR PICKER PER TASK
+           ================================================= -->
+
+     <div class="color-picker-header">
+
+  <div class="color-picker-title-area">
+
+    <div class="color-picker-title-icon">
+      <i class="fa fa-paint-brush"></i>
+    </div>
+
+    <div>
+      <div class="section-header">
+        Color Picker per Task
+      </div>
+
+      <div class="color-picker-subtitle">
+        Customize the colors used for each task category.
+      </div>
+    </div>
+
+  </div>
+
+</div>
+
+
+<!-- Updated: reset controls use buttons instead of href="#" links. -->
+<div class="color-picker-container">
+
+
+  <!-- Preparation -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-cog"></i>
+      </div>
+
+      <span>Preparation and Setup</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorprep"
+        value="#ffb55a"
+      />
+
+      <input
+        type="text"
+        id="colorprephex"
+        minlength="7"
+        value="#ffb55a"
+      />
+
+      <button type="button"
+        id="resetprep"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Monitoring -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-search"></i>
+      </div>
+
+      <span>Monitoring Webinspect</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colormon"
+        value="#8CA4CC"
+      />
+
+      <input
+        type="text"
+        id="colormonhex"
+        minlength="7"
+        value="#8CA4CC"
+      />
+
+      <button type="button"
+        id="resetmon"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Quality 1 -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-star"></i>
+      </div>
+
+      <span>Quality 1</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorq1"
+        value="#7ad3c6"
+      />
+
+      <input
+        type="text"
+        id="colorq1hex"
+        minlength="7"
+        value="#7ad3c6"
+      />
+
+      <button type="button"
+        id="resetq1"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Authentication -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-lock"></i>
+      </div>
+
+      <span>Authentication and Session</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorauth"
+        value="#beb9db"
+      />
+
+      <input
+        type="text"
+        id="colorauthhex"
+        minlength="7"
+        value="#beb9db"
+      />
+
+      <button type="button"
+        id="resetauth"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Business Logic -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-code"></i>
+      </div>
+
+      <span>Business Logic</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorbl"
+        value="#90E0EF"
+      />
+
+      <input
+        type="text"
+        id="colorblhex"
+        minlength="7"
+        value="#90E0EF"
+      />
+
+      <button type="button"
+        id="resetbl"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Access Control -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-key"></i>
+      </div>
+
+      <span>Access Control</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorac"
+        value="#9bdcde"
+      />
+
+      <input
+        type="text"
+        id="colorachex"
+        minlength="7"
+        value="#9bdcde"
+      />
+
+      <button type="button"
+        id="resetac"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Input Validation -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-check-square-o"></i>
+      </div>
+
+      <span>Input Validation</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="coloriv"
+        value="#D0ECE7"
+      />
+
+      <input
+        type="text"
+        id="colorivhex"
+        minlength="7"
+        value="#D0ECE7"
+      />
+
+      <button type="button"
+        id="resetiv"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Quality 2 -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-star-o"></i>
+      </div>
+
+      <span>Quality 2</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorq2"
+        value="#eacec4"
+      />
+
+      <input
+        type="text"
+        id="colorq2hex"
+        minlength="7"
+        value="#eacec4"
+      />
+
+      <button type="button"
+        id="resetq2"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Review -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-comments"></i>
+      </div>
+
+      <span>Review</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorrev"
+        value="#dccef7"
+      />
+
+      <input
+        type="text"
+        id="colorrevhex"
+        minlength="7"
+        value="#dccef7"
+      />
+
+      <button type="button"
+        id="resetrev"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Remediation 1 -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-wrench"></i>
+      </div>
+
+      <span>Remediation 1</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorrem1"
+        value="#E8DAEF"
+      />
+
+      <input
+        type="text"
+        id="colorrem1hex"
+        minlength="7"
+        value="#E8DAEF"
+      />
+
+      <button type="button"
+        id="resetrem1"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Remediation 2 -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-wrench"></i>
+      </div>
+
+      <span>Remediation 2</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorrem2"
+        value="#F2D7D5"
+      />
+
+      <input
+        type="text"
+        id="colorrem2hex"
+        minlength="7"
+        value="#F2D7D5"
+      />
+
+      <button type="button"
+        id="resetrem2"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Work -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-briefcase"></i>
+      </div>
+
+      <span>Work</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorwork"
+        value="#baf1e4"
+      />
+
+      <input
+        type="text"
+        id="colorworkhex"
+        minlength="7"
+        value="#baf1e4"
+      />
+
+      <button type="button"
+        id="resetwork"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Quality -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-check-circle"></i>
+      </div>
+
+      <span>Quality</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorqw"
+        value="#cf91b1"
+      />
+
+      <input
+        type="text"
+        id="colorqwhex"
+        minlength="7"
+        value="#cf91b1"
+      />
+
+      <button type="button"
+        id="resetqw"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- DA Quality -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-line-chart"></i>
+      </div>
+
+      <span>DA Quality</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorda"
+        value="#91cfa1"
+      />
+
+      <input
+        type="text"
+        id="colordahex"
+        minlength="7"
+        value="#91cfa1"
+      />
+
+      <button type="button"
+        id="resetda"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+  <!-- Vulnerability Challenge -->
+
+  <div class="picker-row">
+
+    <div class="picker-task-name">
+
+      <div class="picker-task-icon">
+        <i class="fa fa-shield"></i>
+      </div>
+
+      <span>Vulnerability Challenge</span>
+
+    </div>
+
+    <div class="input-group">
+
+      <input
+        type="color"
+        id="colorvc"
+        value="#CFCD91"
+      />
+
+      <input
+        type="text"
+        id="colorvchex"
+        minlength="7"
+        value="#CFCD91"
+      />
+
+      <button type="button"
+        id="resetvc"
+        class="picker-reset"
+        title="Reset color">
+        <i class="fa fa-refresh"></i>
+      </button>
+
+    </div>
+
+  </div>
+
+
+</div>
+
+
+<div class="button-container color-config-buttons">
+
+  <button id="savecolorConfig">
+    <i class="fa fa-save"></i>
+    <span>Save Color Configuration</span>
+  </button>
+
+  <button id="resetcolorConfig">
+    <i class="fa fa-refresh"></i>
+    <span>Reset Default Colors</span>
+  </button>
+
+</div>
+
+</div>
+      <div class="separator"></div>
+
+    <!-- here -->
+<div id="setupset" style="display: none;">
+
+    <!-- ===================================================
+         ADVANCED SETTINGS
+         =================================================== -->
+
+
+    <!-- ===================================================
+         TASK QUEUE PLUGINS
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Task Queue Plugins
+      </div>
+
+      <div class="settings-grid">
+
+
+        <!-- COLUMN 1 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="portalCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="portalCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Display Portal Shortcuts
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Activates shortcuts to access different portal task queues."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="filterbyAssessment"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="filterbyAssessment"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Filter by Assessment Type
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Activates Filter by Assessment Type on the page."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="filterbyCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="filterbyCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Filter by Task Type
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Activates Filter by Task Type options on the page."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="colorCodedTaskCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="colorCodedTaskCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Color Coded Task
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Activates color coding for tasks on the page."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="prioCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="prioCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Priority Scan / Nearing SLA Highlight
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Highlights scans nearing the past SLA."
+            >i</span>
+
+          </label>
+
+        </div>
+
+
+        <!-- COLUMN 2 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="blackoutCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="blackoutCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Blackout Scanning Window Highlight
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Highlights the blackout scanning window."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="testersCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="testersCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Display Tester Names and FOD Connect Status
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows the tester name handling the scan and displays the FOD Connect status."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="vmdisplayCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="vmdisplayCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Display Claimed Machine on Task Queue
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows the claimed virtual machine on the task queue."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         SCAN OVERVIEW PLUGIN
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Scan Overview Plugin
+      </div>
+
+      <div class="settings-grid">
+
+
+        <!-- COLUMN 1 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="windowCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="windowCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Scanning Window Conversion
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Displays a table that automatically converts the scan's scanning window."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="noteCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="noteCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Display all notes on original format with proper spacing
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Displays all notes on their original form with proper spacing."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="defaultsetCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="defaultsetCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Highlight all not default settings
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Highlights settings that are different from their default configuration."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="scannameCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="scannameCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Copy Scan Name Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows a shortcut button that can easily copy the whole scan name."
+            >i</span>
+
+          </label>
+
+        </div>
+
+
+        <!-- COLUMN 2 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="formauthCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="formauthCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Copy Credential Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows a shortcut button that can easily copy the Username and Password under Forms Authentication Required."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="urlCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="urlCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Dynamic Site URL Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows a shortcut button for copying the Dynamic Site URL and domain URL and generating the URL Regex."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="machineCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="machineCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Scanner Assignment Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Shows a shortcut button that navigates to either the available machine or the claimed machine."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         ISSUES TAB PLUGIN
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Issues Tab Plugin
+      </div>
+
+      <div class="settings-grid">
+
+
+        <!-- COLUMN 1 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="duplicateCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="duplicateCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Highlight Possible duplicate vulnerability
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Highlights possible duplicate vulnerabilities on the Issues tab."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="highlightvulnCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="highlightvulnCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Highlight Vulnerability Group by Manual Module Type
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Select Group by Check Name to highlight vulnerabilities by manual module type."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="scrollbarv"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="scrollbarv"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Add Scrollbar on vulnerability list
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Adds a scrollbar to the vulnerability list on the Issues tab."
+            >i</span>
+
+          </label>
+
+        </div>
+
+
+        <!-- COLUMN 2 -->
+
+        <div class="settings-column">
+
+
+          <label
+            for="oosCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="oosCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Out of Scope and Outdated vulnerability Checker
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Displays if a checked vulnerability is Out of Scope or Outdated."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="stickCheckbox2"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="stickCheckbox2"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Stick Issues Tab Navigations
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Fixes the Issues, Publisher, and Filter bar to the top of the page while scrolling."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="issuevalidCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="issuevalidCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Issue Validation Detection
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Displays an alert when issue validation is detected on the Issues tab."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         HISTORY TAB PLUGIN
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        History Tab Plugin
+      </div>
+
+      <div class="settings-grid">
+
+        <div class="settings-column">
+
+          <label
+            for="alignCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="alignCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Align history logs table for better visibility
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Aligns the history logs table for better visibility."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         TASKS TAB PLUGIN
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Tasks Tab Plugin
+      </div>
+
+      <div class="settings-grid">
+
+        <div class="settings-column">
+
+          <label
+            for="autoCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="autoCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Check All Done Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Adds an additional button to check all Done checkboxes."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         DYNAMIC AGENT DETAILS
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Dynamic Agent Details Plugin
+      </div>
+
+      <div class="settings-grid">
+
+        <div class="settings-column">
+
+          <label
+            for="agentCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="agentCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Add Generate Preparation/Handover/Monitor Completion/QA notes Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Adds buttons for auto-generating Preparation, Handover, Monitor Completion, and QA notes."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         OTHER PLUGIN
+         =================================================== -->
+
+    <div class="plugin-section">
+
+      <div class="section-header">
+        Other Plugin
+      </div>
+
+      <div class="settings-grid">
+
+
+        <!-- COLUMN 1 -->
+
+        <div class="settings-column">
+
+          <label
+            for="darkCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="darkCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Enable Dark Mode
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Enables the Dark Mode theme."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="reviewCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="reviewCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Hide Publish Scan Button
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Hides the Publish Scan Button when a review task is assigned in the Tasks tab."
+            >i</span>
+
+          </label>
+
+        </div>
+
+
+        <!-- COLUMN 2 -->
+
+        <div class="settings-column">
+
+          <label
+            for="stickCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="stickCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              Stick Navigation Bar
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Fixes the navigation bar to the top of the page while scrolling."
+            >i</span>
+
+          </label>
+
+
+          <label
+            for="autologinCheckbox"
+            class="setting-option"
+          >
+
+            <div class="toggle-switch">
+              <input
+                type="checkbox"
+                id="autologinCheckbox"
+              />
+              <span class="slider"></span>
+            </div>
+
+            <span class="setting-text">
+              AutoLogin
+            </span>
+
+            <span
+              class="info-icon"
+              tabindex="0"
+              data-tooltip="Enables the AutoLogin functionality."
+            >i</span>
+
+          </label>
+
+        </div>
+
+      </div>
+
+    </div>
+
+</div>
+
+
+
+    <!-- ===================================================
+         USER DETAILS
+         =================================================== -->
+
+    <div class="separator"></div>
+
+    <div class="section-header">
+      User Details
+    </div>
+
+    <div class="form-container user-details">
+
+      <div class="form-group">
+
+        <input
+          type="text"
+          id="usernameInput"
+          placeholder="Enter username"
+          title="Enter your username here"
+        />
+
+      </div>
+
+
+      <div class="form-group">
+
+        <input
+          type="text"
+          id="shiftInput"
+          placeholder="Enter your shift"
+          title="Enter your shift"
+        />
+
+      </div>
+
+
+      <div class="form-group">
+
+        <input
+          type="text"
+          id="fullnameInput"
+          placeholder="Enter full name"
+          title="Enter your full name here"
+        />
+
+      </div>
+
+
+      <div class="form-group">
+
+        <input
+          type="text"
+          id="emailInput"
+          placeholder="Enter email"
+          title="Enter your email here"
+        />
+
+      </div>
+
+
+      <div class="form-group">
+
+        <input
+          type="text"
+          id="locationInput"
+          placeholder="Enter scan location file path"
+          title="Specify the file path where you save scan files"
+        />
+
+      </div>
+
+    </div>
+
+
+    <!-- ===================================================
+         CONFIGURATION BUTTONS
+         =================================================== -->
+
+    <div class="separator"></div>
+
+     <div class="config-actions">
+    <button id="saveConfig" class="config-btn config-save">
+        <i class="fa fa-save"></i>
+        <span>Save Configuration</span>
+    </button>
+
+    <button id="enableConfig" class="config-btn config-enable">
+        <i class="fa fa-check-circle"></i>
+        <span>Enable All Plugins</span>
+    </button>
+
+    <button id="disableConfig" class="config-btn config-disable">
+        <i class="fa fa-ban"></i>
+        <span>Disable All Plugins</span>
+    </button>
+
+    <button id="resetConfig" class="config-btn config-reset">
+        <i class="fa fa-refresh"></i>
+        <span>Reset All</span>
+    </button>
+</div>
+
+
+
+    <!-- ===================================================
+         MESSAGE
+         =================================================== -->
+
+    <div id="message" class="message"></div>
+    <!-- Clear Tasks Confirmation Modal -->
+<div id="clearTasksModal" class="modal-overlay">
+  <div class="confirmation-modal">
+
+    <div class="modal-icon">
+      <i class="fa fa-trash"></i>
+    </div>
+
+    <div class="modal-content">
+      <h3>Clear All Tasks?</h3>
+      <p>
+        Are you sure you want to clear all tasks for today?
+        This action cannot be undone.
+      </p>
+    </div>
+
+    <div class="modal-actions">
+      <button id="cancelClearTasks" class="modal-btn modal-cancel">
+        Cancel
+      </button>
+
+      <button id="confirmClearTasks" class="modal-btn modal-danger">
+        <i class="fa fa-trash"></i>
+        Clear Tasks
+      </button>
+    </div>
+
+  </div>
+</div>
+
+  </div>
+
+  <!-- Add this wherever appropriate in your popup -->
+  <button id="open-admin-panel" style="
+    margin-top: 10px;
+    padding: 8px 16px;
+    background: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  ">
+    🔐 Admin Panel
+  </button>
+
+  <!--
+    FIXED: the click handler used to live in an inline <script>
+    block right here. Manifest V3 extension pages enforce a
+    strict default CSP (script-src 'self') that blocks ALL
+    inline <script> tags, no exceptions — only script files
+    loaded via a src= attribute are allowed. That's exactly
+    what the two "Executing inline script violates..." console
+    errors were reporting. The handler now lives in popup.js
+    (already loaded below as an external file), wired up in
+    the same DOMContentLoaded block as the rest of the buttons.
+  -->
+
+  <script src="../js/popup.js"></script>
+
+</body>
+</html>

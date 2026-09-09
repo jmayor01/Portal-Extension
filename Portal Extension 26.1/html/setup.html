@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="License activation page for browser extension">
+    <title>License Activation - Setup</title>
+    <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+    <div class="setup-container">
+        <h1>Activate License</h1>
+        
+        <form id="license-form" autocomplete="off">
+            <div>
+                <label for="license-key">License Key:</label>
+                <input 
+                    type="password" 
+                    id="license-key" 
+                    name="license-key"
+                    placeholder="Enter your license key" 
+                    autocomplete="off"
+                    spellcheck="false"
+                    required 
+                    aria-required="true"
+                    aria-describedby="message"
+                    maxlength="100"
+                >
+            </div>
+            
+            <button type="submit" aria-label="Activate license">
+                Activate
+            </button>
+            
+            <div id="message" role="alert" aria-live="polite"></div>
+            
+            <p class="contact">
+                If you encounter any issues, please email 
+                <a href="mailto:jmayor@opentext.com" aria-label="Contact support via email">
+                    jmayor@opentext.com
+                </a>
+            </p>
+        </form>
+    </div>
+    
+    <!-- ✅ CRITICAL: Load fingerprints.js FIRST, then setup.js -->
+    <script src="../js/fingerprints.js"></script>
+    <script src="../icons/n/setup.js"></script>
+</body>
+</html>

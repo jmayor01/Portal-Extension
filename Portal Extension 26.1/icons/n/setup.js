@@ -308,12 +308,43 @@ async function handleLicenseActivation(event) {
 // ================================
 // 🔹 Initialization
 // ================================
+// ⚠️ Re-validates the full license, not just the "licenseActivated" flag.
+// That flag is set once at activation and never cleared, so trusting it
+// alone would let a device an admin has since removed from the allowlist
+// keep sailing past this page with "License already activated!" forever.
+// This re-checks the fingerprint against the live (auto-synced) allowlist
+// and the license token every time the setup page opens, matching what
+// LicenseGuard.isLicensed() (auth.js) already does for the popup/content
+// scripts.
 async function checkExistingLicense() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(["licenseActivated"], (data) => {
-      resolve(data.licenseActivated || false);
-    });
+  const data = await new Promise((resolve) => {
+    chrome.storage.local.get(
+      ["licenseActivated", "activatedFingerprint", "licenseHash", "licenseToken"],
+      resolve
+    );
   });
+
+  if (!data.licenseActivated || !data.activatedFingerprint || !data.licenseHash || !data.licenseToken) {
+    return false;
+  }
+
+  try {
+    const currentFp = await getMachineFingerprint();
+    if (currentFp !== data.activatedFingerprint) {
+      return false;
+    }
+
+    const isAllowed = await validateMachineFingerprint(currentFp);
+    if (!isAllowed) {
+      return false;
+    }
+
+    const expectedToken = await hashString(`${currentFp}|${data.licenseHash}|${SECRET_SALT}`);
+    return expectedToken === data.licenseToken;
+  } catch (error) {
+    console.error("❌ [Setup] Error re-validating existing license:", error);
+    return false;
+  }
 }
 
 async function initializeSetup() {

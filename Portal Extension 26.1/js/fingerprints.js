@@ -3,9 +3,6 @@
 // ✅ EDIT THIS FILE ONLY when adding/removing fingerprints
 // ============================================================================
 
-// ⚠️ INCREMENT THIS VERSION EVERY TIME YOU EDIT THE LIST BELOW
-const FINGERPRINT_LIST_VERSION = 1;
-
 // ⚠️ All fingerprints live here
 const DEFAULT_ALLOWED_FINGERPRINTS = [
   "ddbf05fe262f774297436f9b56c44192faaf16d20696ec9758b9c62967258cd9", // admin
@@ -21,4 +18,24 @@ const DEFAULT_ALLOWED_FINGERPRINTS = [
   "bdf902f7a3e9da2a7cfc6fdad15810aa69e44f89fcb45d924f07ebacdc993148",
   "94b24fcab95d5fe84d6f03a83512fb1368fcfc68294515bfed6921cd9c4345c6"
 ];
+
+// ============================================================================
+// AUTO-VERSIONING — no manual bump needed anymore
+// FINGERPRINT_LIST_VERSION is derived from the contents of the array above.
+// Add, remove, or comment out ANY entry and this value changes on its own,
+// which is what tells every already-activated device (via auth.js / setup.js)
+// "the list changed, re-sync your local storage now." Nothing below this
+// line needs to be touched when editing fingerprints.
+// ============================================================================
+
+function computeFingerprintListVersion(list) {
+  const str = list.join("|");
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash * 33) ^ str.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+const FINGERPRINT_LIST_VERSION = computeFingerprintListVersion(DEFAULT_ALLOWED_FINGERPRINTS);
 

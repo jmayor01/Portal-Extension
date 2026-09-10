@@ -304,7 +304,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (settingsDiv.style.display === "none") {
           settingsDiv.style.display = "block";
-          btn.textContent = "Hide Advanced Settings";
+          btn.textContent = "Hide Features";
           document
             .getElementById("fontSelector")
             .addEventListener("change", function () {

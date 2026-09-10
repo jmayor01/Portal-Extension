@@ -2,20 +2,19 @@
 // ADMIN PANEL LOGIC
 // ============================================================================
 
-// 🔐 SHA-256 hashes of every accepted admin password (never store plaintext
-// here). ⚠️ Index 0 is the SUPER ADMIN password — only whoever logs in with
-// that exact entry can see or manage the "Admin Passwords" panel below;
-// every other entry is a regular admin password that only unlocks the
-// fingerprint tools. Keep index 0 first if you paste in an export snippet.
-const ADMIN_PASSWORD_HASHES = [
-  "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f",
+// 🔐 Every accepted admin account: a SHA-256 password hash (never store
+// plaintext) plus a role. "super" can see and manage the "Admin Passwords"
+// panel below (add/remove any account, of either role); "admin" only
+// unlocks the fingerprint tools. There can be any number of each role.
+const ADMIN_ACCOUNTS = [
+  { hash: "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f", role: "super" },
 ];
 
 // Auto-derives from the list above so any edit (add/remove/paste an export
 // snippet) is detected without hand-maintaining a version number — same
 // pattern as FINGERPRINT_LIST_VERSION in fingerprints.js.
-function computeAdminPasswordListVersion(list) {
-  const str = list.join("|");
+function computeAdminAccountsVersion(accounts) {
+  const str = accounts.map((a) => `${a.role}:${a.hash}`).join("|");
   let hash = 5381;
   for (let i = 0; i < str.length; i++) {
     hash = ((hash * 33) ^ str.charCodeAt(i)) >>> 0;
@@ -23,31 +22,31 @@ function computeAdminPasswordListVersion(list) {
   return hash.toString(16);
 }
 
-const ADMIN_PASSWORD_LIST_VERSION = computeAdminPasswordListVersion(ADMIN_PASSWORD_HASHES);
+const ADMIN_ACCOUNTS_VERSION = computeAdminAccountsVersion(ADMIN_ACCOUNTS);
 
 // Syncs chrome.storage.local with the source-of-truth list above whenever
 // the version doesn't match (i.e. admin.js changed), without clobbering
-// passwords an admin already added locally that haven't been exported yet.
-async function ensureAdminPasswordsSynced() {
+// accounts an admin already added locally that haven't been exported yet.
+async function ensureAdminAccountsSynced() {
   return new Promise((resolve) => {
     chrome.storage.local.get(
-      ["adminPasswordHashes", "adminPasswordListVersion"],
+      ["adminAccounts", "adminAccountsVersion"],
       (data) => {
         const needsSync =
-          !data.adminPasswordHashes ||
-          !data.adminPasswordListVersion ||
-          data.adminPasswordListVersion !== ADMIN_PASSWORD_LIST_VERSION;
+          !data.adminAccounts ||
+          !data.adminAccountsVersion ||
+          data.adminAccountsVersion !== ADMIN_ACCOUNTS_VERSION;
 
         if (needsSync) {
           chrome.storage.local.set(
             {
-              adminPasswordHashes: ADMIN_PASSWORD_HASHES,
-              adminPasswordListVersion: ADMIN_PASSWORD_LIST_VERSION,
+              adminAccounts: ADMIN_ACCOUNTS,
+              adminAccountsVersion: ADMIN_ACCOUNTS_VERSION,
             },
-            () => resolve(ADMIN_PASSWORD_HASHES)
+            () => resolve(ADMIN_ACCOUNTS)
           );
         } else {
-          resolve(data.adminPasswordHashes);
+          resolve(data.adminAccounts);
         }
       }
     );
@@ -86,6 +85,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ✅ NEW: Admin password management elements (super admin only)
   const adminPasswordsPanel = document.getElementById("admin-passwords-panel");
   const newAdminPassInput = document.getElementById("new-admin-pass");
+  const newAdminPassRole = document.getElementById("new-admin-pass-role");
   const addAdminPassBtn = document.getElementById("add-admin-pass-btn");
   const adminPassMsg = document.getElementById("admin-pass-msg");
   const adminPassListBody = document.getElementById("admin-pass-list");
@@ -112,15 +112,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const inputHash = await hashString(inputPass);
-    const allowedHashes = await ensureAdminPasswordsSynced();
+    const accounts = await ensureAdminAccountsSynced();
+    const match = accounts.find((a) => a.hash === inputHash);
 
-    if (allowedHashes.includes(inputHash)) {
-      // Index 0 is reserved for the super admin password — see the comment
-      // above ADMIN_PASSWORD_HASHES. Everyone else gets the fingerprint
-      // tools only; the Admin Passwords panel stays hidden for them.
-      const isSuperAdmin = inputHash === allowedHashes[0];
+    if (match) {
+      // "super" accounts see and manage the Admin Passwords panel below;
+      // "admin" accounts only get the fingerprint tools.
       sessionStorage.setItem("isAdminAuthenticated", "true");
-      sessionStorage.setItem("isSuperAdmin", isSuperAdmin ? "true" : "false");
+      sessionStorage.setItem("isSuperAdmin", match.role === "super" ? "true" : "false");
       showDashboard();
       loginError.textContent = "";
       passInput.value = "";
@@ -366,31 +365,41 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
 
   // ================================
   // 🔹 NEW: Admin Password Management
-  // Only reachable once already logged in — lets a logged-in admin add or
-  // remove accepted admin passwords, then export them for git so the
-  // change reaches every other device once committed and pushed.
+  // Super admin only — lets them add or remove admin accounts of either
+  // role (including additional super admins), then export the list for
+  // git so the change reaches every other device once committed and pushed.
   // ================================
 
+  function countSuperAdmins(accounts) {
+    return accounts.filter((a) => a.role === "super").length;
+  }
+
   function loadAdminPasswords() {
-    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
-      const list = data.adminPasswordHashes || [];
+    chrome.storage.local.get(["adminAccounts"], (data) => {
+      const list = data.adminAccounts || [];
       adminPassListBody.innerHTML = "";
 
       if (list.length === 0) {
-        adminPassListBody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:#999;">No admin passwords registered.</td></tr>`;
+        adminPassListBody.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#999;">No admin passwords registered.</td></tr>`;
         return;
       }
 
-      list.forEach((hash, index) => {
+      const superCount = countSuperAdmins(list);
+
+      list.forEach((account, index) => {
         const tr = document.createElement("tr");
-        const isSuperAdminRow = index === 0;
+        const isSuper = account.role === "super";
+        // Never let the last remaining super admin be removed from here —
+        // that would leave no one able to reach this panel again.
+        const isLastSuper = isSuper && superCount <= 1;
         tr.innerHTML = `
           <td style="font-weight:600;color:#495057;">${index + 1}</td>
-          <td><code>${hash}</code></td>
+          <td><code>${account.hash}</code></td>
+          <td>${isSuper ? "👑 Super Admin" : "Admin"}</td>
           <td>${
-            isSuperAdminRow
-              ? `<span style="color:#999;">👑 Super Admin</span>`
-              : `<button class="delete-btn delete-admin-pass-btn" data-hash="${hash}">🗑️ Remove</button>`
+            isLastSuper
+              ? `<span style="color:#999;">Last Super Admin</span>`
+              : `<button class="delete-btn delete-admin-pass-btn" data-hash="${account.hash}">🗑️ Remove</button>`
           }</td>
         `;
         adminPassListBody.appendChild(tr);
@@ -406,6 +415,7 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
 
   addAdminPassBtn.onclick = async () => {
     const newPw = newAdminPassInput.value;
+    const role = newAdminPassRole.value === "super" ? "super" : "admin";
 
     if (!newPw) {
       adminPassMsg.style.color = "#dc3545";
@@ -421,21 +431,22 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
 
     const newHash = await hashString(newPw);
 
-    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
-      const list = data.adminPasswordHashes || [];
+    chrome.storage.local.get(["adminAccounts"], (data) => {
+      const list = data.adminAccounts || [];
 
-      if (list.includes(newHash)) {
+      if (list.some((a) => a.hash === newHash)) {
         adminPassMsg.style.color = "#ff8800";
         adminPassMsg.textContent = "⚠️ This password is already registered.";
         return;
       }
 
-      list.push(newHash);
-      chrome.storage.local.set({ adminPasswordHashes: list }, () => {
+      list.push({ hash: newHash, role });
+      chrome.storage.local.set({ adminAccounts: list }, () => {
         newAdminPassInput.value = "";
+        newAdminPassRole.value = "admin";
         adminPassMsg.style.color = "#28a745";
         adminPassMsg.textContent =
-          "✅ Password added for this device. Export it below and commit it so other devices accept it too.";
+          `✅ ${role === "super" ? "Super admin" : "Admin"} password added for this device. Export it below and commit it so other devices accept it too.`;
         loadAdminPasswords();
 
         adminPassExportOutput.value = "";
@@ -454,18 +465,15 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
   });
 
   function removeAdminPassword(hashToRemove) {
-    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
-      const list = data.adminPasswordHashes || [];
+    chrome.storage.local.get(["adminAccounts"], (data) => {
+      const list = data.adminAccounts || [];
+      const target = list.find((a) => a.hash === hashToRemove);
 
-      if (list.length > 0 && hashToRemove === list[0]) {
-        adminPassMsg.style.color = "#dc3545";
-        adminPassMsg.textContent = "❌ Can't remove the Super Admin password.";
-        return;
-      }
+      if (!target) return;
 
-      if (list.length <= 1) {
+      if (target.role === "super" && countSuperAdmins(list) <= 1) {
         adminPassMsg.style.color = "#dc3545";
-        adminPassMsg.textContent = "❌ Can't remove the last admin password — that would lock everyone out.";
+        adminPassMsg.textContent = "❌ Can't remove the last Super Admin — that would lock everyone out of this panel.";
         return;
       }
 
@@ -473,9 +481,9 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
         return;
       }
 
-      const updated = list.filter((hash) => hash !== hashToRemove);
+      const updated = list.filter((a) => a.hash !== hashToRemove);
 
-      chrome.storage.local.set({ adminPasswordHashes: updated }, () => {
+      chrome.storage.local.set({ adminAccounts: updated }, () => {
         adminPassMsg.style.color = "#28a745";
         adminPassMsg.textContent =
           "🗑️ Password removed for this device. Export and commit this change so it takes effect everywhere.";
@@ -492,12 +500,12 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
   syncAdminPassBtn.onclick = () => {
     chrome.storage.local.set(
       {
-        adminPasswordHashes: ADMIN_PASSWORD_HASHES,
-        adminPasswordListVersion: ADMIN_PASSWORD_LIST_VERSION,
+        adminAccounts: ADMIN_ACCOUNTS,
+        adminAccountsVersion: ADMIN_ACCOUNTS_VERSION,
       },
       () => {
         adminPassMsg.style.color = "#28a745";
-        adminPassMsg.textContent = "✅ Reverted to the admin password list baked into admin.js.";
+        adminPassMsg.textContent = "✅ Reverted to the admin account list baked into admin.js.";
         loadAdminPasswords();
         setTimeout(() => (adminPassMsg.textContent = ""), 5000);
       }
@@ -505,8 +513,8 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
   };
 
   exportAdminPassBtn.onclick = () => {
-    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
-      const list = data.adminPasswordHashes || [];
+    chrome.storage.local.get(["adminAccounts"], (data) => {
+      const list = data.adminAccounts || [];
 
       if (list.length === 0) {
         adminPassExportOutput.value = "// No admin passwords to export";
@@ -516,13 +524,13 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
       const timestamp = new Date().toISOString().split("T")[0];
 
       const codeSnippet = `// ============================================================================
-// COPY THIS INTO js/admin.js, REPLACING ADMIN_PASSWORD_HASHES
+// COPY THIS INTO js/admin.js, REPLACING ADMIN_ACCOUNTS
 // Last updated: ${timestamp}
-// Total admin passwords: ${list.length}
+// Total admin accounts: ${list.length}
 // ============================================================================
 
-const ADMIN_PASSWORD_HASHES = [
-${list.map((hash) => `  "${hash}",`).join("\n")}
+const ADMIN_ACCOUNTS = [
+${list.map((a) => `  { hash: "${a.hash}", role: "${a.role}" },`).join("\n")}
 ];`;
 
       adminPassExportOutput.value = codeSnippet;

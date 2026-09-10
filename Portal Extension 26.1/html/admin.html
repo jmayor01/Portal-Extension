@@ -39,13 +39,18 @@
                 <h4>🔑 Admin Passwords (Super Admin only)</h4>
                 <p class="help-text">
                     Anyone who knows any password in this list can log into this Admin Panel,
-                    but only the Super Admin password (the first one) can see this panel.
-                    Add a new one below, then click "Generate Code Snippet" and paste it into
-                    <code>js/admin.js</code>, commit, and push so it works on every device.
+                    but only a Super Admin password can see this panel. You can add as many
+                    Super Admins or regular Admins as you need below, then click
+                    "Generate Code Snippet" and paste it into <code>js/admin.js</code>,
+                    commit, and push so it works on every device.
                 </p>
 
                 <div class="add-box">
                     <input type="password" id="new-admin-pass" placeholder="Enter new admin password...">
+                    <select id="new-admin-pass-role">
+                        <option value="admin">Admin</option>
+                        <option value="super">Super Admin</option>
+                    </select>
                     <button id="add-admin-pass-btn">➕ Add Admin Password</button>
                 </div>
                 <p id="admin-pass-msg" class="success"></p>
@@ -56,6 +61,7 @@
                             <tr>
                                 <th>#</th>
                                 <th>Password Hash (SHA-256)</th>
+                                <th>Role</th>
                                 <th>Action</th>
                             </tr>
                         </thead>

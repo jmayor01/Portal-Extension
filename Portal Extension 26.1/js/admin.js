@@ -2,9 +2,8 @@
 // ADMIN PANEL LOGIC
 // ============================================================================
 
-// 🔐 Change this to your secure admin password hash
-// Default password: "admin123" (CHANGE THIS!)
-const ADMIN_PASSWORD_HASH = "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9";
+// 🔐 SHA-256 hash of the admin password (never store the plaintext password here)
+const ADMIN_PASSWORD_HASH = "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f";
 
 async function hashString(str) {
   const encoder = new TextEncoder();

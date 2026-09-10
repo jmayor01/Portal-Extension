@@ -317,7 +317,7 @@ document.addEventListener("DOMContentLoaded", function () {
             document.getElementById("fontSelector").value;
         } else {
           settingsDiv.style.display = "none";
-          btn.textContent = "Show Advanced Settings";
+          btn.textContent = "Show Features";
         }
       });
 

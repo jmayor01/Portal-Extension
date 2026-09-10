@@ -3,10 +3,10 @@
 // ============================================================================
 
 // 🔐 SHA-256 hashes of every accepted admin password (never store plaintext
-// here). Once logged in with any password on this list, an admin can add
-// more from the "Admin Passwords" panel below — then use its "Generate
-// Code Snippet" button to paste the updated list back here and commit/push,
-// making the new password work on every other device too.
+// here). ⚠️ Index 0 is the SUPER ADMIN password — only whoever logs in with
+// that exact entry can see or manage the "Admin Passwords" panel below;
+// every other entry is a regular admin password that only unlocks the
+// fingerprint tools. Keep index 0 first if you paste in an export snippet.
 const ADMIN_PASSWORD_HASHES = [
   "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f",
 ];
@@ -83,7 +83,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const syncSourceBtn = document.getElementById("sync-source-btn");
   const syncMsg = document.getElementById("sync-msg");
 
-  // ✅ NEW: Admin password management elements
+  // ✅ NEW: Admin password management elements (super admin only)
+  const adminPasswordsPanel = document.getElementById("admin-passwords-panel");
   const newAdminPassInput = document.getElementById("new-admin-pass");
   const addAdminPassBtn = document.getElementById("add-admin-pass-btn");
   const adminPassMsg = document.getElementById("admin-pass-msg");
@@ -114,7 +115,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const allowedHashes = await ensureAdminPasswordsSynced();
 
     if (allowedHashes.includes(inputHash)) {
+      // Index 0 is reserved for the super admin password — see the comment
+      // above ADMIN_PASSWORD_HASHES. Everyone else gets the fingerprint
+      // tools only; the Admin Passwords panel stays hidden for them.
+      const isSuperAdmin = inputHash === allowedHashes[0];
       sessionStorage.setItem("isAdminAuthenticated", "true");
+      sessionStorage.setItem("isSuperAdmin", isSuperAdmin ? "true" : "false");
       showDashboard();
       loginError.textContent = "";
       passInput.value = "";
@@ -130,6 +136,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // ================================
   logoutBtn.addEventListener("click", () => {
     sessionStorage.removeItem("isAdminAuthenticated");
+    sessionStorage.removeItem("isSuperAdmin");
     loginSection.classList.remove("hidden");
     mgmtSection.classList.add("hidden");
     exportOutput.value = "";
@@ -145,7 +152,15 @@ document.addEventListener("DOMContentLoaded", () => {
     loginSection.classList.add("hidden");
     mgmtSection.classList.remove("hidden");
     loadFingerprints();
-    loadAdminPasswords();
+
+    // Only the super admin (password at index 0) sees or manages the
+    // Admin Passwords panel — everyone else gets the fingerprint tools only.
+    if (sessionStorage.getItem("isSuperAdmin") === "true") {
+      adminPasswordsPanel.classList.remove("hidden");
+      loadAdminPasswords();
+    } else {
+      adminPasswordsPanel.classList.add("hidden");
+    }
   }
 
   // ================================
@@ -368,14 +383,14 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
 
       list.forEach((hash, index) => {
         const tr = document.createElement("tr");
-        const canRemove = list.length > 1;
+        const isSuperAdminRow = index === 0;
         tr.innerHTML = `
           <td style="font-weight:600;color:#495057;">${index + 1}</td>
           <td><code>${hash}</code></td>
           <td>${
-            canRemove
-              ? `<button class="delete-btn delete-admin-pass-btn" data-hash="${hash}">🗑️ Remove</button>`
-              : `<span style="color:#999;">Last password</span>`
+            isSuperAdminRow
+              ? `<span style="color:#999;">👑 Super Admin</span>`
+              : `<button class="delete-btn delete-admin-pass-btn" data-hash="${hash}">🗑️ Remove</button>`
           }</td>
         `;
         adminPassListBody.appendChild(tr);
@@ -441,6 +456,12 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
   function removeAdminPassword(hashToRemove) {
     chrome.storage.local.get(["adminPasswordHashes"], (data) => {
       const list = data.adminPasswordHashes || [];
+
+      if (list.length > 0 && hashToRemove === list[0]) {
+        adminPassMsg.style.color = "#dc3545";
+        adminPassMsg.textContent = "❌ Can't remove the Super Admin password.";
+        return;
+      }
 
       if (list.length <= 1) {
         adminPassMsg.style.color = "#dc3545";

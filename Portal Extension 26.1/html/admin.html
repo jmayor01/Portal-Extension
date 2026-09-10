@@ -34,6 +34,42 @@
                 <p id="sync-msg" class="success"></p>
             </div>
 
+            <!-- ✅ NEW: Admin Password Management -->
+            <div class="sync-box">
+                <h4>🔑 Admin Passwords</h4>
+                <p class="help-text">
+                    Anyone who knows any password in this list can log into this Admin Panel.
+                    Add a new one below, then click "Generate Code Snippet" and paste it into
+                    <code>js/admin.js</code>, commit, and push so it works on every device.
+                </p>
+
+                <div class="add-box">
+                    <input type="password" id="new-admin-pass" placeholder="Enter new admin password...">
+                    <button id="add-admin-pass-btn">➕ Add Admin Password</button>
+                </div>
+                <p id="admin-pass-msg" class="success"></p>
+
+                <div class="table-container">
+                    <table id="admin-pass-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Password Hash (SHA-256)</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-pass-list">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <button id="sync-admin-pass-btn" class="warning-btn">🔄 Sync from Source Code</button>
+                <button id="export-admin-pass-btn" class="secondary-btn">📋 Generate Code Snippet</button>
+                <textarea id="admin-pass-export-output" readonly placeholder="Click 'Generate Code Snippet' to export..."></textarea>
+                <button id="copy-admin-pass-export-btn" class="hidden">📋 Copy to Clipboard</button>
+            </div>
+
             <h3>📋 Registered Fingerprints</h3>
             
             <div class="add-box">

@@ -2,8 +2,57 @@
 // ADMIN PANEL LOGIC
 // ============================================================================
 
-// 🔐 SHA-256 hash of the admin password (never store the plaintext password here)
-const ADMIN_PASSWORD_HASH = "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f";
+// 🔐 SHA-256 hashes of every accepted admin password (never store plaintext
+// here). Once logged in with any password on this list, an admin can add
+// more from the "Admin Passwords" panel below — then use its "Generate
+// Code Snippet" button to paste the updated list back here and commit/push,
+// making the new password work on every other device too.
+const ADMIN_PASSWORD_HASHES = [
+  "ba4c7d5c414c01fa09891ce43f02eb9106e3e987f12617e7e1c50d7112a1c86f",
+];
+
+// Auto-derives from the list above so any edit (add/remove/paste an export
+// snippet) is detected without hand-maintaining a version number — same
+// pattern as FINGERPRINT_LIST_VERSION in fingerprints.js.
+function computeAdminPasswordListVersion(list) {
+  const str = list.join("|");
+  let hash = 5381;
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash * 33) ^ str.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(16);
+}
+
+const ADMIN_PASSWORD_LIST_VERSION = computeAdminPasswordListVersion(ADMIN_PASSWORD_HASHES);
+
+// Syncs chrome.storage.local with the source-of-truth list above whenever
+// the version doesn't match (i.e. admin.js changed), without clobbering
+// passwords an admin already added locally that haven't been exported yet.
+async function ensureAdminPasswordsSynced() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(
+      ["adminPasswordHashes", "adminPasswordListVersion"],
+      (data) => {
+        const needsSync =
+          !data.adminPasswordHashes ||
+          !data.adminPasswordListVersion ||
+          data.adminPasswordListVersion !== ADMIN_PASSWORD_LIST_VERSION;
+
+        if (needsSync) {
+          chrome.storage.local.set(
+            {
+              adminPasswordHashes: ADMIN_PASSWORD_HASHES,
+              adminPasswordListVersion: ADMIN_PASSWORD_LIST_VERSION,
+            },
+            () => resolve(ADMIN_PASSWORD_HASHES)
+          );
+        } else {
+          resolve(data.adminPasswordHashes);
+        }
+      }
+    );
+  });
+}
 
 async function hashString(str) {
   const encoder = new TextEncoder();
@@ -34,6 +83,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const syncSourceBtn = document.getElementById("sync-source-btn");
   const syncMsg = document.getElementById("sync-msg");
 
+  // ✅ NEW: Admin password management elements
+  const newAdminPassInput = document.getElementById("new-admin-pass");
+  const addAdminPassBtn = document.getElementById("add-admin-pass-btn");
+  const adminPassMsg = document.getElementById("admin-pass-msg");
+  const adminPassListBody = document.getElementById("admin-pass-list");
+  const syncAdminPassBtn = document.getElementById("sync-admin-pass-btn");
+  const exportAdminPassBtn = document.getElementById("export-admin-pass-btn");
+  const adminPassExportOutput = document.getElementById("admin-pass-export-output");
+  const copyAdminPassExportBtn = document.getElementById("copy-admin-pass-export-btn");
+
   // Check if already logged in during this session
   if (sessionStorage.getItem("isAdminAuthenticated") === "true") {
     showDashboard();
@@ -52,8 +111,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const inputHash = await hashString(inputPass);
+    const allowedHashes = await ensureAdminPasswordsSynced();
 
-    if (inputHash === ADMIN_PASSWORD_HASH) {
+    if (allowedHashes.includes(inputHash)) {
       sessionStorage.setItem("isAdminAuthenticated", "true");
       showDashboard();
       loginError.textContent = "";
@@ -74,6 +134,8 @@ document.addEventListener("DOMContentLoaded", () => {
     mgmtSection.classList.add("hidden");
     exportOutput.value = "";
     copyExportBtn.classList.add("hidden");
+    adminPassExportOutput.value = "";
+    copyAdminPassExportBtn.classList.add("hidden");
   });
 
   // ================================
@@ -83,6 +145,7 @@ document.addEventListener("DOMContentLoaded", () => {
     loginSection.classList.add("hidden");
     mgmtSection.classList.remove("hidden");
     loadFingerprints();
+    loadAdminPasswords();
   }
 
   // ================================
@@ -279,9 +342,192 @@ ${list.map((fp, i) => `  "${fp}", // #${i + 1}`).join('\n')}
     } catch (err) {
       document.execCommand("copy");
       copyExportBtn.textContent = "✅ Copied!";
-      
+
       setTimeout(() => {
         copyExportBtn.textContent = "📋 Copy to Clipboard";
+      }, 2000);
+    }
+  };
+
+  // ================================
+  // 🔹 NEW: Admin Password Management
+  // Only reachable once already logged in — lets a logged-in admin add or
+  // remove accepted admin passwords, then export them for git so the
+  // change reaches every other device once committed and pushed.
+  // ================================
+
+  function loadAdminPasswords() {
+    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
+      const list = data.adminPasswordHashes || [];
+      adminPassListBody.innerHTML = "";
+
+      if (list.length === 0) {
+        adminPassListBody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:#999;">No admin passwords registered.</td></tr>`;
+        return;
+      }
+
+      list.forEach((hash, index) => {
+        const tr = document.createElement("tr");
+        const canRemove = list.length > 1;
+        tr.innerHTML = `
+          <td style="font-weight:600;color:#495057;">${index + 1}</td>
+          <td><code>${hash}</code></td>
+          <td>${
+            canRemove
+              ? `<button class="delete-btn delete-admin-pass-btn" data-hash="${hash}">🗑️ Remove</button>`
+              : `<span style="color:#999;">Last password</span>`
+          }</td>
+        `;
+        adminPassListBody.appendChild(tr);
+      });
+
+      document.querySelectorAll(".delete-admin-pass-btn").forEach((btn) => {
+        btn.onclick = () => {
+          removeAdminPassword(btn.getAttribute("data-hash"));
+        };
+      });
+    });
+  }
+
+  addAdminPassBtn.onclick = async () => {
+    const newPw = newAdminPassInput.value;
+
+    if (!newPw) {
+      adminPassMsg.style.color = "#dc3545";
+      adminPassMsg.textContent = "❌ Please enter a password.";
+      return;
+    }
+
+    if (newPw.length < 6) {
+      adminPassMsg.style.color = "#dc3545";
+      adminPassMsg.textContent = "❌ Password must be at least 6 characters.";
+      return;
+    }
+
+    const newHash = await hashString(newPw);
+
+    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
+      const list = data.adminPasswordHashes || [];
+
+      if (list.includes(newHash)) {
+        adminPassMsg.style.color = "#ff8800";
+        adminPassMsg.textContent = "⚠️ This password is already registered.";
+        return;
+      }
+
+      list.push(newHash);
+      chrome.storage.local.set({ adminPasswordHashes: list }, () => {
+        newAdminPassInput.value = "";
+        adminPassMsg.style.color = "#28a745";
+        adminPassMsg.textContent =
+          "✅ Password added for this device. Export it below and commit it so other devices accept it too.";
+        loadAdminPasswords();
+
+        adminPassExportOutput.value = "";
+        copyAdminPassExportBtn.classList.add("hidden");
+
+        setTimeout(() => (adminPassMsg.textContent = ""), 6000);
+      });
+    });
+  };
+
+  newAdminPassInput.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addAdminPassBtn.click();
+    }
+  });
+
+  function removeAdminPassword(hashToRemove) {
+    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
+      const list = data.adminPasswordHashes || [];
+
+      if (list.length <= 1) {
+        adminPassMsg.style.color = "#dc3545";
+        adminPassMsg.textContent = "❌ Can't remove the last admin password — that would lock everyone out.";
+        return;
+      }
+
+      if (!confirm("Are you sure you want to remove this admin password?")) {
+        return;
+      }
+
+      const updated = list.filter((hash) => hash !== hashToRemove);
+
+      chrome.storage.local.set({ adminPasswordHashes: updated }, () => {
+        adminPassMsg.style.color = "#28a745";
+        adminPassMsg.textContent =
+          "🗑️ Password removed for this device. Export and commit this change so it takes effect everywhere.";
+        loadAdminPasswords();
+
+        adminPassExportOutput.value = "";
+        copyAdminPassExportBtn.classList.add("hidden");
+
+        setTimeout(() => (adminPassMsg.textContent = ""), 6000);
+      });
+    });
+  }
+
+  syncAdminPassBtn.onclick = () => {
+    chrome.storage.local.set(
+      {
+        adminPasswordHashes: ADMIN_PASSWORD_HASHES,
+        adminPasswordListVersion: ADMIN_PASSWORD_LIST_VERSION,
+      },
+      () => {
+        adminPassMsg.style.color = "#28a745";
+        adminPassMsg.textContent = "✅ Reverted to the admin password list baked into admin.js.";
+        loadAdminPasswords();
+        setTimeout(() => (adminPassMsg.textContent = ""), 5000);
+      }
+    );
+  };
+
+  exportAdminPassBtn.onclick = () => {
+    chrome.storage.local.get(["adminPasswordHashes"], (data) => {
+      const list = data.adminPasswordHashes || [];
+
+      if (list.length === 0) {
+        adminPassExportOutput.value = "// No admin passwords to export";
+        return;
+      }
+
+      const timestamp = new Date().toISOString().split("T")[0];
+
+      const codeSnippet = `// ============================================================================
+// COPY THIS INTO js/admin.js, REPLACING ADMIN_PASSWORD_HASHES
+// Last updated: ${timestamp}
+// Total admin passwords: ${list.length}
+// ============================================================================
+
+const ADMIN_PASSWORD_HASHES = [
+${list.map((hash) => `  "${hash}",`).join("\n")}
+];`;
+
+      adminPassExportOutput.value = codeSnippet;
+      copyAdminPassExportBtn.classList.remove("hidden");
+      adminPassExportOutput.scrollTop = 0;
+    });
+  };
+
+  copyAdminPassExportBtn.onclick = async () => {
+    adminPassExportOutput.select();
+
+    try {
+      await navigator.clipboard.writeText(adminPassExportOutput.value);
+      copyAdminPassExportBtn.textContent = "✅ Copied!";
+      copyAdminPassExportBtn.style.background = "#28a745";
+
+      setTimeout(() => {
+        copyAdminPassExportBtn.textContent = "📋 Copy to Clipboard";
+        copyAdminPassExportBtn.style.background = "";
+      }, 2000);
+    } catch (err) {
+      document.execCommand("copy");
+      copyAdminPassExportBtn.textContent = "✅ Copied!";
+
+      setTimeout(() => {
+        copyAdminPassExportBtn.textContent = "📋 Copy to Clipboard";
       }, 2000);
     }
   };

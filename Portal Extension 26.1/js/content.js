@@ -649,7 +649,15 @@ function scanningwindow() {
 // ============================================================
 
 function autoTaskLog() {
-  window.addEventListener("load", () => {
+  // ⚠️ This content script runs at document_idle (see manifest.json),
+  // which Chrome typically fires AFTER window's "load" event has already
+  // happened. Waiting on window.addEventListener("load", ...) here meant
+  // this callback was registered for an event that already fired and
+  // would never fire again — so the scan below silently never ran. Other
+  // functions on this same page (colorCodedTask, etc. in queue.js) query
+  // .task-tile elements directly with no such wait, confirming the tiles
+  // are already present in the DOM by the time this script executes.
+  const run = () => {
     if (!window.location.pathname.includes("/Task/Queue")) return;
 
     const todayKey = new Date().toISOString().split("T")[0];
@@ -718,7 +726,13 @@ function autoTaskLog() {
         console.log("✅ Logged tasks with 'Work Task':", updated);
       });
     });
-  });
+  };
+
+  if (document.readyState === "complete") {
+    run();
+  } else {
+    window.addEventListener("load", run);
+  }
 }
 
 // =========================

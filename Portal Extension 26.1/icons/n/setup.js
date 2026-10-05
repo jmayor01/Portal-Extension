@@ -40,17 +40,28 @@ async function hashString(str) {
 
 // ================================
 // 🔹 Machine Fingerprinting
-// ⚠️ MUST USE 4-FIELD FORMULA (matches auth.js)
+// ⚠️ MUST MATCH auth.js: derived from the stable per-installation device
+// ID generated centrally by background.js (getOrCreateDeviceId), not from
+// navigator.userAgent/platform/etc. — those drift on their own (userAgent
+// embeds Chrome's version number), which used to silently change a
+// machine's fingerprint whenever Chrome auto-updated.
 // ================================
+function getDeviceId() {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ action: "getDeviceId" }, (response) => {
+      if (chrome.runtime.lastError || !response?.deviceId) {
+        reject(new Error(chrome.runtime.lastError?.message || "Failed to get device ID"));
+        return;
+      }
+      resolve(response.deviceId);
+    });
+  });
+}
+
 async function getMachineFingerprint() {
   try {
-    const rawData = [
-      navigator.userAgent || "unknown-ua",
-      navigator.language || "unknown-lang",
-      navigator.hardwareConcurrency || "unknown-cpu",
-      navigator.platform || "unknown-platform",
-    ].join("|");
-    return await hashString(rawData);
+    const deviceId = await getDeviceId();
+    return await hashString(deviceId);
   } catch (error) {
     console.error("Error generating machine fingerprint:", error);
     throw new Error("Failed to generate machine fingerprint");

@@ -42,14 +42,28 @@ async function hashString(str) {
   return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// ⚠️ Fingerprint is derived from a stable per-installation device ID
+// (generated once, centrally, by background.js — see getOrCreateDeviceId
+// there) rather than navigator.userAgent/platform/etc. Those drift on
+// their own: userAgent embeds Chrome's version number, so the SAME
+// machine's fingerprint used to change silently every time Chrome
+// auto-updated, breaking access days after activation for no visible
+// reason. A persisted random ID never changes on its own.
+function getDeviceId() {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({ action: "getDeviceId" }, (response) => {
+      if (chrome.runtime.lastError || !response?.deviceId) {
+        reject(new Error(chrome.runtime.lastError?.message || "Failed to get device ID"));
+        return;
+      }
+      resolve(response.deviceId);
+    });
+  });
+}
+
 async function getMachineFingerprint() {
-  const rawData = [
-    navigator.userAgent || "unknown-ua",
-    navigator.language || "unknown-lang",
-    navigator.hardwareConcurrency || "unknown-cpu",
-    navigator.platform || "unknown-platform",
-  ].join("|");
-  return await hashString(rawData);
+  const deviceId = await getDeviceId();
+  return await hashString(deviceId);
 }
 
 let _cachedLicense = null;

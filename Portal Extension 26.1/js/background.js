@@ -5,6 +5,45 @@
 // ✅ Load shared fingerprints
 importScripts("fingerprints.js");
 
+// ============================================================================
+// STABLE DEVICE ID
+// ⚠️ The machine fingerprint (auth.js / setup.js) used to be derived
+// straight from navigator.userAgent + language + hardwareConcurrency +
+// platform. userAgent embeds Chrome's own version number, so the very
+// same physical machine's fingerprint silently changed every time Chrome
+// auto-updated and the browser next restarted — breaking access days
+// after activation with nothing the user did wrong. The fix: generate one
+// random ID per installation, persist it, and hash THAT instead — stable
+// forever regardless of browser/OS updates.
+//
+// Generation is centralized here (not in each content script / popup /
+// setup page) so multiple contexts asking for it at the same moment on a
+// brand-new install can't each generate a different ID and race each
+// other into storage — they all resolve the same in-flight promise.
+// ============================================================================
+
+let _deviceIdPromise = null;
+
+function getOrCreateDeviceId() {
+  if (_deviceIdPromise) return _deviceIdPromise;
+
+  _deviceIdPromise = new Promise((resolve) => {
+    chrome.storage.local.get(["deviceInstallId"], (data) => {
+      if (data.deviceInstallId) {
+        resolve(data.deviceInstallId);
+        return;
+      }
+
+      const newId = crypto.randomUUID();
+      chrome.storage.local.set({ deviceInstallId: newId }, () => {
+        resolve(newId);
+      });
+    });
+  });
+
+  return _deviceIdPromise;
+}
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -31,7 +70,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     sendResponse({ fingerprints: DEFAULT_ALLOWED_FINGERPRINTS });
     return true;
   }
-  
+
+  // ✅ Stable per-installation device ID — see comment above getOrCreateDeviceId()
+  if (msg.action === "getDeviceId") {
+    getOrCreateDeviceId().then((deviceId) => sendResponse({ deviceId }));
+    return true;
+  }
+
   // ... keep your existing logic
 });
 

@@ -3,6 +3,19 @@
 // ✅ EDIT THIS FILE ONLY when adding/removing fingerprints
 // ============================================================================
 
+// ⚠️ MIGRATION NOTICE: every entry below was computed from the OLD
+// fingerprint formula (navigator.userAgent/language/hardwareConcurrency/
+// platform), which silently changed on its own whenever a user's Chrome
+// auto-updated — the cause of intermittent "Machine Not Authorized"
+// lockouts days after activation. auth.js / setup.js now derive the
+// fingerprint from a stable per-installation device ID instead (see
+// getOrCreateDeviceId() in background.js), which never changes on its
+// own. That means every hash below is now stale and won't match anyone
+// — each person needs to reactivate once (via setup.html) to get their
+// new fingerprint, which then needs to be added below to replace their
+// old entry. Left in place rather than deleted so you have a record of
+// who previously had access while everyone re-registers.
+
 // ⚠️ All fingerprints live here
 const DEFAULT_ALLOWED_FINGERPRINTS = [
   "ddbf05fe262f774297436f9b56c44192faaf16d20696ec9758b9c62967258cd9", // admin

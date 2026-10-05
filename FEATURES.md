@@ -11,7 +11,7 @@ Settings are toggled from the extension's popup (click the toolbar icon). Most p
 The extension only works on machines an admin has explicitly registered. This is enforced everywhere the extension runs (the popup, the setup page, and every portal page plugin).
 
 ### Machine Fingerprint
-Each installation computes a fingerprint by hashing (SHA-256) a combination of the browser's user agent, language, CPU core count, and platform. This fingerprint identifies the machine/browser profile, not the person.
+Each installation gets a random ID generated once and persisted locally, and the fingerprint is the SHA-256 hash of that ID. This identifies the specific browser installation, not the person — and unlike deriving it from browser/OS properties, it never changes on its own (earlier versions hashed the browser's user agent string, which changes with every Chrome update and caused machines to silently fall out of authorization days after activation; this was fixed by switching to a persisted random ID instead).
 
 ### License Activation (`setup.html`)
 Shown automatically on first install, or whenever the extension isn't yet licensed. The user:

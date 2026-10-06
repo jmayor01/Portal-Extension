@@ -125,6 +125,39 @@ const DEFAULT_FONT_STACK =
   'Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif';
 
 // ============================================================
+// TASK STATUS OPTIONS
+// Grouped so related terms (e.g. "Ongoing"/"Pending"/"Handover") sit
+// together under one heading in the dropdown instead of a flat list.
+// "Complete", "Ongoing", and "Paused" are kept as literal option values
+// here (not renamed) so tasks saved under the old 3-option dropdown
+// still show the right status selected.
+// ============================================================
+
+const TASK_STATUS_GROUPS = [
+  { label: "Complete", options: ["Complete", "Completed"] },
+  { label: "In Progress", options: ["In Progress", "Ongoing", "Pending", "Handover", "Returned"] },
+  { label: "Paused", options: ["Paused", "On Hold", "Blocked"] },
+  { label: "Cancelled", options: ["Cancelled"] },
+];
+
+function buildStatusOptionsHtml(selectedValue) {
+  const blankOption = `<option value="" ${!selectedValue ? "selected" : ""}></option>`;
+
+  const groupsHtml = TASK_STATUS_GROUPS.map((group) => {
+    const optionsHtml = group.options
+      .map((opt) => `<option ${opt === selectedValue ? "selected" : ""}>${opt}</option>`)
+      .join("");
+
+    // A single-option "group" (Cancelled) doesn't need an <optgroup> wrapper.
+    return group.options.length > 1
+      ? `<optgroup label="${group.label}">${optionsHtml}</optgroup>`
+      : optionsHtml;
+  }).join("");
+
+  return blankOption + groupsHtml;
+}
+
+// ============================================================
 // SETTINGS / CONFIGURATION PANEL
 // ============================================================
 
@@ -667,14 +700,7 @@ document.addEventListener("DOMContentLoaded", () => {
       <td contenteditable="true">${task.taskName || ""}</td>
       <td>
         <select class="select-task-status">
-          <option ${!task.status ? "selected" : ""}></option>
-          <option ${
-            task.status === "Complete" ? "selected" : ""
-          }>Complete</option>
-          <option ${
-            task.status === "Ongoing" ? "selected" : ""
-          }>Ongoing</option>
-          <option ${task.status === "Paused" ? "selected" : ""}>Paused</option>
+          ${buildStatusOptionsHtml(task.status)}
         </select>
       </td>
       <td style="width: 200px; white-space: normal; word-break: break-word;" contenteditable="true">${task.notes || ""}</td>
@@ -687,6 +713,11 @@ document.addEventListener("DOMContentLoaded", () => {
     row.querySelector(".deleteBtn").addEventListener("click", () => {
       row.remove();
       saveTasksFromTable(); // auto-save after delete
+    });
+
+    // clear the "missing status" highlight as soon as one is picked
+    row.querySelector(".select-task-status").addEventListener("change", (e) => {
+      if (e.target.value) e.target.classList.remove("status-missing");
     });
 
     return row;
@@ -793,8 +824,43 @@ document.addEventListener("DOMContentLoaded", () => {
   `;
   }
 
+  // Returns the 1-based row numbers that have no status selected yet,
+  // and highlights each one's dropdown (see .status-missing in popup.css).
+  // Used to require a status before Copy Tasks / Generate DTR proceed.
+  function findRowsMissingStatus() {
+    const missing = [];
+
+    document.querySelectorAll("#taskTable tbody tr").forEach((tr, index) => {
+      const select = tr.querySelector("select.select-task-status");
+      if (!select) return;
+
+      if (select.value) {
+        select.classList.remove("status-missing");
+      } else {
+        select.classList.add("status-missing");
+        missing.push(index + 1);
+      }
+    });
+
+    return missing;
+  }
+
+  function warnMissingStatus(missingRows, action) {
+    showToast(
+      "Status Required",
+      `Please set a status for row${missingRows.length > 1 ? "s" : ""} ${missingRows.join(", ")} before ${action}.`,
+      "error",
+    );
+  }
+
   // COPY TASKS
   function copyTableToClipboard() {
+    const missingRows = findRowsMissingStatus();
+    if (missingRows.length > 0) {
+      warnMissingStatus(missingRows, "copying");
+      return;
+    }
+
     const rows = [];
 
     document.querySelectorAll("#taskTable tbody tr").forEach((tr) => {
@@ -887,6 +953,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // GENERATE DTR
   document.getElementById("generateEmail").addEventListener("click", () => {
+    const missingRows = findRowsMissingStatus();
+    if (missingRows.length > 0) {
+      warnMissingStatus(missingRows, "generating the DTR");
+      return;
+    }
+
     chrome.storage.local.get(["fullname", "email"], (result) => {
       const name = result.fullname || "*Your name here*";
       const date = new Date().toLocaleDateString("en-US", {

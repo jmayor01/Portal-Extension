@@ -1300,6 +1300,13 @@ input[type="color"]::-webkit-color-swatch {
   background-position: calc(100% - 10px) center, calc(100% - 6px) center;
 }
 
+/* Flags a task row's status as required but not yet set — cleared
+   automatically once the user picks a value (see popup.js) */
+#taskTable td:nth-child(4) select.status-missing {
+  border-color: #dc3545 !important;
+  box-shadow: 0 0 0 1px #dc3545;
+}
+
 /* Action button (delete) — quiet by default, only turns red on hover/intent */
 #taskTable td:nth-child(6) button {
   width: 30px !important;

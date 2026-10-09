@@ -28,25 +28,25 @@ function copycreds() {
           firstTable.style.removeProperty("width");
         }
 
-        const validTables = Array.from(document.querySelectorAll("table")).filter(
-          (table) => {
-            if (table.closest(".table-responsive")) return false;
+        const validTables = Array.from(
+          document.querySelectorAll("table"),
+        ).filter((table) => {
+          if (table.closest(".table-responsive")) return false;
 
-            const thTexts = Array.from(table.querySelectorAll("th")).map((th) =>
-              th.innerText.trim()
-            );
+          const thTexts = Array.from(table.querySelectorAll("th")).map((th) =>
+            th.innerText.trim(),
+          );
 
-            return allowedHeaderSets.some((headerSet) =>
-              headerSet.every((header) => thTexts.includes(header))
-            );
-          }
-        );
+          return allowedHeaderSets.some((headerSet) =>
+            headerSet.every((header) => thTexts.includes(header)),
+          );
+        });
 
         if (!validTables.length) return;
 
         validTables.forEach((table) => {
           const headers = Array.from(table.querySelectorAll("th")).map((th) =>
-            th.innerText.trim()
+            th.innerText.trim(),
           );
 
           const usernameIndex = headers.indexOf("Username");
@@ -88,9 +88,7 @@ function copycreds() {
               td.style.userSelect = "none";
 
               td.title =
-                index === usernameIndex
-                  ? "Copy Username"
-                  : "Copy Password";
+                index === usernameIndex ? "Copy Username" : "Copy Password";
 
               td.addEventListener("mouseenter", () => {
                 td.style.color = "#1668C1";
@@ -193,30 +191,34 @@ function noteCheckbox() {
         try {
           //
           [...document.querySelectorAll("dt")]
-          .filter(dt => dt.textContent.includes("Additional"))
-          .forEach(dt => {
-            const span = dt.nextElementSibling?.querySelector("span");
+            .filter((dt) => dt.textContent.includes("Additional"))
+            .forEach((dt) => {
+              const span = dt.nextElementSibling?.querySelector("span");
 
-            // Only process if the span exists, is not empty, and does NOT contain "(not required)"
-            if (span && span.textContent.trim() && !span.textContent.includes("(not required)")) {
-              // Remove leading/trailing whitespace and compress multiple newlines into one
-              span.textContent = span.textContent
-                .trim()
-                .replace(/\n\s*\n+/g, "\n");
+              // Only process if the span exists, is not empty, and does NOT contain "(not required)"
+              if (
+                span &&
+                span.textContent.trim() &&
+                !span.textContent.includes("(not required)")
+              ) {
+                // Remove leading/trailing whitespace and compress multiple newlines into one
+                span.textContent = span.textContent
+                  .trim()
+                  .replace(/\n\s*\n+/g, "\n");
 
-              // Apply inline styles
-              Object.assign(span.style, {
-                display: "block",
-                whiteSpace: "pre-wrap"
-              });
+                // Apply inline styles
+                Object.assign(span.style, {
+                  display: "block",
+                  whiteSpace: "pre-wrap",
+                });
 
-              // Add class to <dd> if exists
-              const dd = dt.nextElementSibling;
-              if (dd && dd.tagName.toLowerCase() === "dd") {
-                dd.classList.add("note-text");
+                // Add class to <dd> if exists
+                const dd = dt.nextElementSibling;
+                if (dd && dd.tagName.toLowerCase() === "dd") {
+                  dd.classList.add("note-text");
+                }
               }
-            }
-          });
+            });
           //
         } catch (error) {
           // FIXED: this previously logged "...machineCheckbox
@@ -355,26 +357,17 @@ function machineCheckbox() {
     }
   });
 }
-//END Scanner Assignment Button
-
-// ============================================================
-// HIGHLIGHT ALL NOT-DEFAULT SETTINGS
-// Compares each tracked dt/dd pair against its expected default
-// value and highlights the label red when it doesn't match.
-// ============================================================
-
-//START Highlight all not default settings.
 function defaultsetCheckbox() {
   chrome.storage.local.get(["defaultsetCheckboxEnabled"], function (data) {
     if (!data.defaultsetCheckboxEnabled) return;
 
     var currentUrl = window.location.href;
+
     var urlPattern =
       /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Overview.*/;
 
     if (!urlPattern.test(currentUrl)) return;
 
-    // Expected dt → dd values
     var rules = {
       "Environment Facing": "External",
       "Restrict to directory and subdirectories": "No",
@@ -384,7 +377,7 @@ function defaultsetCheckbox() {
       "Use Fortify on Demand Connect": "No",
       "Proxy IP Address": "",
       "Proxy Account": "",
-      "Password": "",
+      Password: "",
       "Connection Timestamp": "",
       "Generate unique authentication": "No",
       "Additional Authentication Instructions": "(not required)",
@@ -394,35 +387,69 @@ function defaultsetCheckbox() {
       "Additional Notes": "(none)",
       "APIs Manifest Path": "",
       "Additional Instructions": "(no details)",
-      "User Agent": "Desktop browser"
+      "User Agent": "Desktop browser",
     };
 
-    var dts = document.getElementsByTagName("dt");
+    function normalize(text) {
+      return String(text || "")
+        .replace(/\u00a0/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
 
-    for (var i = 0; i < dts.length; i++) {
-      var dt = dts[i];
-      if (!dt.innerText) continue;
+    function checkSettings() {
+      var dts = document.getElementsByTagName("dt");
 
-      var dtText = dt.innerText.trim();
+      for (var i = 0; i < dts.length; i++) {
+        var dt = dts[i];
+        var dtText = normalize(dt.textContent);
 
-      if (!rules.hasOwnProperty(dtText)) continue;
+        if (!Object.prototype.hasOwnProperty.call(rules, dtText)) {
+          continue;
+        }
 
-      var dd = dt.nextElementSibling;
-      if (!dd || dd.tagName !== "DD" || !dd.innerText) continue;
+        var dd = dt.nextElementSibling;
 
-      var actualValue = dd.innerText.replace(/\s+/g, " ").trim();
-      var expectedValue = rules[dtText];
+        if (!dd || dd.tagName.toLowerCase() !== "dd") {
+          continue;
+        }
 
-      // Reset style first (important if function runs multiple times)
-      dt.style.color = "";
-      dt.style.fontWeight = "";
+        var valueElement = dd.querySelector("span") || dd;
 
-      // Highlight dt if value does NOT match expected
-      if (actualValue !== expectedValue) {
-        dt.style.color = "red";
-        dt.style.fontWeight = "bold";
+        var actualValue = normalize(valueElement.textContent);
+        var expectedValue = normalize(rules[dtText]);
+
+        // Reset
+        dt.style.color = "";
+        dt.style.fontWeight = "";
+
+        // Highlight mismatch
+        if (actualValue !== expectedValue) {
+          dt.style.color = "red";
+          dt.style.fontWeight = "bold";
+        }
+
+        console.log(
+          `[Default Check] ${dtText}:`,
+          `"${actualValue}"`,
+          "expected:",
+          `"${expectedValue}"`,
+        );
       }
     }
+
+    // Initial check
+    checkSettings();
+
+    // Re-check whenever Fortify modifies the page
+    var observer = new MutationObserver(function () {
+      checkSettings();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
   });
 }
 
@@ -500,10 +527,7 @@ function urlCheckbox() {
               // Attach click handlers
               document.getElementById("requesturl").onclick = () => {
                 copyToClipboard(requestedUrl);
-                showAgentToast(
-                  "Requested URL copied to clipboard.",
-                  "success",
-                );
+                showAgentToast("Requested URL copied to clipboard.", "success");
               };
               document.getElementById("domainurl").onclick = () => {
                 copyToClipboard(urlDomain);

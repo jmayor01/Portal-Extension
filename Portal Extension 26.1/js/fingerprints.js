@@ -36,6 +36,7 @@ const DEFAULT_ALLOWED_FINGERPRINTS = [
   "7634fe1d9fbc2e185056ba262f1af41b3886c50bb654a50ec488f4b21fdec1a2",
   "d5ea2e6492ad3f9c65666a055f0e64eaca1fb39589b2a8528b75f04dc318ce84",
   "d5c96afb42a1c094bed5ce0a22e0f86f95707fad3661cfd2fd12d2e5ab423160",
+  "a4b9064bd244bb0f6d7f6f06ac00c12f815de2b11ff47bc6b0a180e668d3c3c1"
 ];
 
 // ============================================================================

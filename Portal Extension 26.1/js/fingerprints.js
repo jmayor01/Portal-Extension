@@ -38,7 +38,8 @@ const DEFAULT_ALLOWED_FINGERPRINTS = [
   "d5c96afb42a1c094bed5ce0a22e0f86f95707fad3661cfd2fd12d2e5ab423160",
   "a4b9064bd244bb0f6d7f6f06ac00c12f815de2b11ff47bc6b0a180e668d3c3c1",
   "263ea9d9095aa7ff59268052fa835779184daee063a87895249b45a9ab671d9e",
-  "5e1d640e3f1eceb84117515fa0885fb83fc58a1d2ffe7ea0fe7138c2ccf6ec76"
+  "5e1d640e3f1eceb84117515fa0885fb83fc58a1d2ffe7ea0fe7138c2ccf6ec76",
+  "3a90b7c53ca6ed5c8f12b5a4b1662fd3ae85803eb9aef62488251c3c638d8207"
 ];
 
 // ============================================================================

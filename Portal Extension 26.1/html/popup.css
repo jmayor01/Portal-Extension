@@ -1408,6 +1408,88 @@ td[contenteditable="true"]:focus {
 
 /* The two collapsible sections are presented as clear, labelled cards so they
    stand out from the action buttons above and are easy to find. */
+/* =========================================================
+   SECTION NAV BAR (sticky jump chips)
+   ========================================================= */
+
+.section-nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  padding: 8px 14px;
+
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(180%) blur(8px);
+  -webkit-backdrop-filter: saturate(180%) blur(8px);
+  border-bottom: 1px solid var(--border);
+
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.section-nav::-webkit-scrollbar { display: none; }
+
+.nav-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+
+  flex: 0 0 auto;
+  width: auto;
+  padding: 7px 13px;
+  margin: 0;
+
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+
+  color: var(--ink-500);
+  background: var(--surface-sunken);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease,
+              border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nav-chip i {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.nav-chip:hover {
+  color: var(--accent);
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+}
+
+.nav-chip.is-active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 115, 231, 0.3);
+}
+
+.nav-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Keep jump targets clear of the sticky nav when scrolled to */
+#nav-tasks,
+#toggleSettingsBtn,
+#toggleSettingsBtn2,
+#nav-user {
+  scroll-margin-top: 58px;
+}
+
 .disclosure-group {
   margin-top: 12px;
   display: flex;
@@ -1987,6 +2069,27 @@ body.dark-mode .disclosure-title { color: #eaf0f7; }
 body.dark-mode .disclosure-sub,
 body.dark-mode .disclosure-group-label { color: #9aa8ba; }
 body.dark-mode .disclosure-chevron { color: #8fc0f0; }
+
+body.dark-mode .section-nav {
+  background: rgba(15, 23, 32, 0.92);
+  border-bottom-color: #263543;
+}
+body.dark-mode .nav-chip {
+  color: #9aa8ba;
+  background: #152230;
+  border-color: #263543;
+}
+body.dark-mode .nav-chip:hover {
+  color: #8fc0f0;
+  background: #1b2a39;
+  border-color: #345070;
+}
+body.dark-mode .nav-chip.is-active {
+  color: #fff;
+  background: #2f81e4;
+  border-color: #2f81e4;
+  box-shadow: 0 1px 4px rgba(47, 129, 228, 0.4);
+}
 
 body.dark-mode .picker-row {
   background: #101a24;

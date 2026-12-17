@@ -34,6 +34,25 @@
     <h4>Core Application Security CE 26.9</h4>
   </div>
 
+  <!-- =====================================================
+       SECTION NAV BAR (sticky jump chips)
+       ===================================================== -->
+
+  <nav class="section-nav" id="sectionNav" aria-label="Section navigation">
+    <button class="nav-chip is-active" type="button" data-nav="tasks" data-target="nav-tasks">
+      <i class="fa fa-clipboard" aria-hidden="true"></i><span>Tasks</span>
+    </button>
+    <button class="nav-chip" type="button" data-nav="settings" data-target="toggleSettingsBtn" data-toggle="toggleSettingsBtn">
+      <i class="fa fa-sliders" aria-hidden="true"></i><span>Settings</span>
+    </button>
+    <button class="nav-chip" type="button" data-nav="features" data-target="toggleSettingsBtn2" data-toggle="toggleSettingsBtn2">
+      <i class="fa fa-th-large" aria-hidden="true"></i><span>Features</span>
+    </button>
+    <button class="nav-chip" type="button" data-nav="user" data-target="nav-user">
+      <i class="fa fa-user" aria-hidden="true"></i><span>User</span>
+    </button>
+  </nav>
+
 
   <div class="container">
 
@@ -46,7 +65,7 @@
      TODAY'S TASKS
      =================================================== -->
 
-<div class="auto-task-log">
+<div class="auto-task-log" id="nav-tasks">
 
   <!-- Task Header -->
   <div class="task-header">
@@ -1766,7 +1785,7 @@
 
     <div class="separator"></div>
 
-    <div class="section-header">
+    <div class="section-header" id="nav-user">
       User Details
     </div>
 

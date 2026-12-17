@@ -498,6 +498,99 @@ document.addEventListener("DOMContentLoaded", function () {
         }
       });
 
+    // --- Section nav bar (sticky jump chips) ---
+    (function setupSectionNav() {
+      var nav = document.getElementById("sectionNav");
+      if (!nav) return;
+      var chips = Array.prototype.slice.call(
+        nav.querySelectorAll(".nav-chip")
+      );
+
+      var sections = [
+        ["tasks", "nav-tasks"],
+        ["settings", "toggleSettingsBtn"],
+        ["features", "toggleSettingsBtn2"],
+        ["user", "nav-user"],
+      ];
+
+      function setActive(key) {
+        chips.forEach(function (c) {
+          c.classList.toggle(
+            "is-active",
+            c.getAttribute("data-nav") === key
+          );
+        });
+      }
+
+      // Expand a collapsible section by reusing its own toggle's open logic.
+      function expandIfNeeded(toggleId) {
+        var toggle = document.getElementById(toggleId);
+        if (!toggle) return;
+        var panelId = toggle.getAttribute("aria-controls");
+        var panel = panelId ? document.getElementById(panelId) : null;
+        if (panel && panel.style.display === "none") {
+          toggle.click();
+        }
+      }
+
+      chips.forEach(function (chip) {
+        chip.addEventListener("click", function () {
+          var toggleId = chip.getAttribute("data-toggle");
+          if (toggleId) expandIfNeeded(toggleId);
+
+          var targetId = chip.getAttribute("data-target");
+          var target = targetId
+            ? document.getElementById(targetId)
+            : null;
+          if (target) {
+            // The clicked chip wins until the scroll settles, so the
+            // scrollspy below doesn't flip it mid-animation.
+            suppressSpyUntil = Date.now() + 1000;
+            // Let an expand settle before scrolling.
+            requestAnimationFrame(function () {
+              target.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              });
+            });
+          }
+          setActive(chip.getAttribute("data-nav"));
+        });
+      });
+
+      // Scrollspy: highlight the chip for the section currently on top.
+      var ticking = false;
+      var suppressSpyUntil = 0;
+      function updateActiveFromScroll() {
+        ticking = false;
+        // While a chip-triggered scroll is still animating, keep the
+        // chip the user picked highlighted instead of recomputing.
+        if (Date.now() < suppressSpyUntil) return;
+        var threshold = nav.getBoundingClientRect().bottom + 12;
+        var active = sections[0][0];
+        for (var i = 0; i < sections.length; i++) {
+          var el = document.getElementById(sections[i][1]);
+          if (!el) continue;
+          if (el.getBoundingClientRect().top <= threshold) {
+            active = sections[i][0];
+          }
+        }
+        setActive(active);
+      }
+      function onScroll() {
+        if (!ticking) {
+          ticking = true;
+          requestAnimationFrame(updateActiveFromScroll);
+        }
+      }
+      window.addEventListener("scroll", onScroll, { passive: true });
+      document.addEventListener("scroll", onScroll, {
+        passive: true,
+        capture: true,
+      });
+      updateActiveFromScroll();
+    })();
+
     // --- Portal credentials ---
     // Saved through the background worker, which encrypts the passwords.
     function saveCredentials(values, toastOptions) {

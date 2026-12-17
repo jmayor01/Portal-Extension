@@ -126,4 +126,9 @@ If something isn't working as expected, or you need your fingerprint registered:
 
 ## For Team Leads: the Admin Panel
 
-If you've been given admin access, open the **🔐 Admin Panel** button at the bottom of the popup to manage the fingerprint allowlist and (if you're a Super Admin) other admin passwords. See [FEATURES.md](FEATURES.md#1-security--licensing-system) for the full walkthrough of what the panel can do and how changes get distributed to everyone via git.
+If you've been given admin access, open the **🔐 Admin Panel** button at the bottom of the popup and sign in with your admin email and password.
+
+- **To give someone access:** paste the fingerprint they emailed you, optionally type their name, and click **Add Fingerprint**. They can activate right away; everyone else's extension picks up the change within about 5 minutes.
+- **To revoke access:** click **Remove** next to their fingerprint. They lose access within about 5 minutes.
+
+Changes are saved online, so there's nothing to commit or push. Admin accounts are created by whoever manages the Supabase project (see `supabase/setup.sql`).

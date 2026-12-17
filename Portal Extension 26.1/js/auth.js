@@ -13,11 +13,15 @@ if (typeof window !== "undefined") {
 // Helper to get allowed fingerprints dynamically from local storage
 async function getAllowedFingerprints() {
   return new Promise((resolve) => {
-    chrome.storage.local.get(["allowedFingerprints", "fpListVersion"], (data) => {
+    chrome.storage.local.get(["allowedFingerprints", "fpListVersion", "fpListSource"], (data) => {
       
-      const needsSync = !data.allowedFingerprints || 
+      // A list downloaded from Supabase (background.js) wins over the
+      // bundled copy in fingerprints.js, which is only the offline fallback.
+      const fromServer = data.fpListSource === "server" && Array.isArray(data.allowedFingerprints);
+      const needsSync = !fromServer && (
+                       !data.allowedFingerprints || 
                        !data.fpListVersion || 
-                       data.fpListVersion !== FINGERPRINT_LIST_VERSION;
+                       data.fpListVersion !== FINGERPRINT_LIST_VERSION);
       
       if (needsSync) {
         console.log(`🔄 [Auth] Auto-syncing fingerprints (v${FINGERPRINT_LIST_VERSION})`);

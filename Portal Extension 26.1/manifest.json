@@ -10,7 +10,8 @@
     "https://admin.eu.fortify.com/*",
     "https://admin.emea.fortify.com/*",
     "https://admin.sgp.fortify.com/*",
-    "https://admin.apac.fortify.com/*"
+    "https://admin.apac.fortify.com/*",
+    "https://nrueycelhzcrwfrtkdfo.supabase.co/*"
   ],
   
   "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms", "nativeMessaging"],

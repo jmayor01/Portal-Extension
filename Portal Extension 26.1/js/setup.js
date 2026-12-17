@@ -72,9 +72,37 @@ async function getMachineFingerprint() {
 // 🔹 Ensure Storage is Synced
 // Uses FINGERPRINT_LIST_VERSION and DEFAULT_ALLOWED_FINGERPRINTS from fingerprints.js
 // ================================
-async function ensureStorageSynced() {
+// Ask the background to download the latest allowlist from Supabase, so a
+// fingerprint an admin added a moment ago is accepted. Gives up after 8s
+// (offline): the last downloaded or bundled list is used instead.
+function requestServerSync() {
   return new Promise((resolve) => {
-    chrome.storage.local.get(["allowedFingerprints", "fpListVersion"], (data) => {
+    const timer = setTimeout(() => resolve({ ok: false, error: "timeout" }), 8000);
+    chrome.runtime.sendMessage({ action: "syncFingerprints" }, (response) => {
+      clearTimeout(timer);
+      if (chrome.runtime.lastError) {
+        resolve({ ok: false, error: chrome.runtime.lastError.message });
+        return;
+      }
+      resolve(response || { ok: false });
+    });
+  });
+}
+
+async function ensureStorageSynced() {
+  const serverSync = await requestServerSync();
+  if (!serverSync.ok) {
+    console.warn("[Setup] Could not download the latest fingerprint list:", serverSync.error);
+  }
+
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["allowedFingerprints", "fpListVersion", "fpListSource"], (data) => {
+      
+      // Downloaded from Supabase: nothing to do, the bundled list is only a fallback.
+      if (data.fpListSource === "server" && Array.isArray(data.allowedFingerprints)) {
+        resolve();
+        return;
+      }
       
       // Check if version from fingerprints.js is defined
       if (typeof FINGERPRINT_LIST_VERSION === 'undefined') {

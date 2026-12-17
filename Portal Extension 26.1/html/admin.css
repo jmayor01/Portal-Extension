@@ -30,7 +30,7 @@ h1 {
   display: none !important;
 }
 
-input[type="password"], input[type="text"] {
+input[type="password"], input[type="text"], input[type="email"] {
   width: 100%;
   padding: 12px;
   border: 1px solid #ccc;
@@ -155,4 +155,23 @@ code {
 .warning-btn:hover {
   background: linear-gradient(135deg, #e0a800 0%, #f57c00 100%);
   box-shadow: 0 6px 20px rgba(255, 193, 7, 0.5);
+}
+
+/* Fingerprint label input sits beside the hash input */
+.add-box #new-label {
+  flex: 0 0 30%;
+}
+
+.list-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: #6c757d;
+  margin-top: 12px;
+}
+
+.list-meta button {
+  padding: 5px 10px;
+  font-size: 12px;
 }

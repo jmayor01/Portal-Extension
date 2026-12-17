@@ -3,7 +3,7 @@
 // ============================================================================
 
 // ✅ Load shared fingerprints
-importScripts("fingerprints.js");
+importScripts("fingerprints.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -224,6 +224,70 @@ function askUpdater(command) {
   });
 }
 
+// ============================================================================
+// FINGERPRINT ALLOWLIST SYNC
+// The allowlist lives in Supabase (table allowed_fingerprints, see
+// supabase/setup.sql). Admins change it from the Admin Panel; every
+// extension downloads it on start-up and every 5 minutes, and keeps the last
+// good copy in chrome.storage.local (allowedFingerprints, with
+// fpListSource = "server"), so it keeps working offline. Until the first
+// successful download, the bundled list in fingerprints.js is used.
+//
+// An empty answer is ignored rather than stored: a misconfigured database
+// returns [] for "not allowed to read", and storing that would lock everyone
+// out.
+// ============================================================================
+
+const FINGERPRINT_SYNC_ALARM = "fingerprintSync";
+let _fingerprintSyncInFlight = null;
+
+function syncFingerprintsFromServer() {
+  if (_fingerprintSyncInFlight) return _fingerprintSyncInFlight;
+
+  _fingerprintSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/allowed_fingerprints?select=fingerprint`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows.map((r) => r?.fingerprint).filter((fp) => /^[0-9a-f]{64}$/.test(fp || ""))
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned an empty list; keeping the current one.");
+    }
+
+    await chrome.storage.local.set({
+      allowedFingerprints: list,
+      fpListSource: "server",
+      fpListSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _fingerprintSyncInFlight = null;
+  });
+
+  return _fingerprintSyncInFlight;
+}
+
+function syncFingerprintsQuietly() {
+  syncFingerprintsFromServer().catch((err) =>
+    console.warn("Fingerprint list sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === FINGERPRINT_SYNC_ALARM) syncFingerprintsQuietly();
+});
+
+chrome.alarms.get(FINGERPRINT_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(FINGERPRINT_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncFingerprintsQuietly();
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -254,6 +318,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Stable per-installation device ID — see comment above getOrCreateDeviceId()
   if (msg.action === "getDeviceId") {
     getOrCreateDeviceId().then((deviceId) => sendResponse({ deviceId }));
+    return true;
+  }
+
+  // ✅ Download the allowlist now (setup page, Admin Panel after a change)
+  if (msg.action === "syncFingerprints") {
+    syncFingerprintsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 

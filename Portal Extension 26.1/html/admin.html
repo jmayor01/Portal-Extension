@@ -3,107 +3,148 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Extension Admin Panel</title>
+    <title>Portal Extension — Admin</title>
     <link rel="stylesheet" href="admin.css">
 </head>
 <body>
-    <div class="admin-container">
-        <h1>🔐 Admin Dashboard</h1>
-
-        <!-- Login Section: Supabase account of an admin (see supabase/setup.sql) -->
-        <div id="login-section" class="card">
-            <h3>Admin Login</h3>
-            <form id="admin-login-form">
-                <input type="email" id="admin-email" placeholder="Admin email" required autocomplete="username">
-                <input type="password" id="admin-pass" placeholder="Password" required autocomplete="current-password">
-                <button type="submit" id="login-btn">Login</button>
+    <!-- ===================== LOGIN ===================== -->
+    <div id="login-section" class="login-wrap">
+        <div class="login-card">
+            <div class="brand">
+                <div class="brand-mark">PE</div>
+                <div class="brand-text">
+                    <h1>Admin Panel</h1>
+                    <p>Portal Extension</p>
+                </div>
+            </div>
+            <form id="admin-login-form" autocomplete="on">
+                <label class="field">
+                    <span>Email</span>
+                    <input type="email" id="admin-email" placeholder="you@example.com" required autocomplete="username">
+                </label>
+                <label class="field">
+                    <span>Password</span>
+                    <input type="password" id="admin-pass" placeholder="Your password" required autocomplete="current-password">
+                </label>
+                <label class="checkbox-row">
+                    <input type="checkbox" id="remember-me">
+                    <span>Remember me on this computer</span>
+                </label>
+                <button type="submit" id="login-btn" class="btn btn-primary btn-block">Sign in</button>
+                <p id="login-error" class="form-error"></p>
             </form>
-            <p id="login-error" class="error"></p>
         </div>
+    </div>
 
-        <!-- Management Section (Hidden until login) -->
-        <div id="management-section" class="card hidden">
-            <p class="help-text">
-                Signed in as <strong id="admin-email-label"></strong>.
-                Changes are saved online and reach every user's extension within about 5 minutes
-                (immediately for someone who is activating).
-            </p>
-
-            <h3>📋 Registered Fingerprints</h3>
-            <div class="add-box">
-                <input type="text" id="new-fingerprint" placeholder="Paste new SHA-256 fingerprint here..." maxlength="64">
-                <input type="text" id="new-label" placeholder="Name (optional)" maxlength="200">
-                <button id="add-btn">➕ Add Fingerprint</button>
+    <!-- ===================== APP ===================== -->
+    <div id="app-section" class="app hidden">
+        <header class="topbar">
+            <div class="topbar-brand">
+                <span class="brand-mark sm">PE</span>
+                <span class="topbar-title">Portal Extension <span class="topbar-sub">Admin</span></span>
             </div>
-            <p id="action-msg" class="success"></p>
-
-            <div class="list-meta">
-                <span id="list-count"></span>
-                <button id="refresh-btn" class="secondary-btn" type="button">🔄 Refresh</button>
+            <div class="topbar-right">
+                <span class="user-chip"><span class="dot"></span><span id="admin-email-label"></span></span>
+                <button id="logout-btn" class="btn btn-ghost btn-sm">Sign out</button>
             </div>
-            <div class="table-container">
-                <table id="fingerprint-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Fingerprint Hash</th>
-                            <th>Name</th>
-                            <th>Added</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="fingerprint-list">
-                        <!-- Populated by JS -->
-                    </tbody>
-                </table>
-            </div>
+        </header>
 
-            <hr class="section-divider" />
+        <nav class="tabs" role="tablist">
+            <button class="tab is-active" data-tab="fingerprints" role="tab" type="button">Fingerprints</button>
+            <button class="tab" data-tab="tasktypes" role="tab" type="button">Task Types</button>
+            <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
+        </nav>
 
-            <h3>🎨 Task Types &amp; Colors</h3>
-            <p class="help-text">
-                These are the task categories shown in every user's color picker, with
-                their default colors. Users can still recolor them on their own machine —
-                that choice stays local. To make a new category actually paint tiles on
-                the portal, enter the portal's numeric task-type ID(s) (comma separated).
-            </p>
-            <div class="add-box tasktype-add">
-                <input type="text" id="tt-label" placeholder="Task name (e.g. Threat Modelling)" maxlength="80">
-                <input type="text" id="tt-short" placeholder="Short badge (e.g. TM)" maxlength="24">
-                <input type="color" id="tt-color" value="#cccccc" title="Default color">
-                <input type="text" id="tt-portal-ids" placeholder="Portal IDs e.g. 84, 85">
-                <input type="text" id="tt-sgp-ids" placeholder="SGP IDs (optional)">
-                <input type="text" id="tt-icon" placeholder="Icon (optional, e.g. fa-bug)" maxlength="40">
-                <button id="tt-add-btn">➕ Add Task Type</button>
-            </div>
-            <p id="tt-action-msg" class="success"></p>
+        <main class="content">
+            <!-- Fingerprints -->
+            <section id="panel-fingerprints" class="panel is-active">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Registered Fingerprints</h2>
+                        <p class="muted">Machines allowed to use the extension. Changes reach users within about 5 minutes.</p>
+                    </div>
+                    <div class="add-row">
+                        <input type="text" id="new-fingerprint" placeholder="Paste SHA-256 fingerprint (64 hex characters)" maxlength="64">
+                        <input type="text" id="new-label" placeholder="Name (optional)" maxlength="200">
+                        <button id="add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="list-count" class="count"></span>
+                        <button id="refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Fingerprint</th><th>Name</th><th>Added</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="fingerprint-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
 
-            <div class="list-meta">
-                <span id="tt-list-count"></span>
-                <button id="tt-refresh-btn" class="secondary-btn" type="button">🔄 Refresh</button>
-            </div>
-            <div class="table-container">
-                <table id="tasktype-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Color</th>
-                            <th>Name</th>
-                            <th>Short</th>
-                            <th>Portal IDs</th>
-                            <th>SGP IDs</th>
-                            <th>Active</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tasktype-list">
-                        <!-- Populated by JS -->
-                    </tbody>
-                </table>
-            </div>
+            <!-- Task Types -->
+            <section id="panel-tasktypes" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Task Types &amp; Colors</h2>
+                        <p class="muted">Categories shown in everyone's color picker, with their default colors. Users can recolor them locally. To paint tiles on the portal, enter the portal's numeric task-type ID(s).</p>
+                    </div>
+                    <div class="add-grid">
+                        <input type="text" id="tt-label" placeholder="Task name (e.g. Threat Modelling)" maxlength="80">
+                        <input type="text" id="tt-short" placeholder="Short badge (e.g. TM)" maxlength="24">
+                        <input type="color" id="tt-color" value="#cccccc" title="Default color">
+                        <input type="text" id="tt-portal-ids" placeholder="Portal IDs e.g. 84, 85">
+                        <input type="text" id="tt-sgp-ids" placeholder="SGP IDs (optional)">
+                        <input type="text" id="tt-icon" placeholder="Icon (e.g. fa-bug)" maxlength="40">
+                        <button id="tt-add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="tt-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="tt-list-count" class="count"></span>
+                        <button id="tt-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Color</th><th>Name</th><th>Short</th><th>Portal IDs</th><th>SGP IDs</th><th>Active</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="tasktype-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
 
-            <button id="logout-btn" class="secondary-btn">🔒 Lock / Logout</button>
-        </div>
+            <!-- Admins -->
+            <section id="panel-admins" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Admin Accounts</h2>
+                        <p class="muted">People who can sign in to this panel. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new admin must confirm before signing in.</p>
+                    </div>
+                    <div class="add-grid admins-add">
+                        <input type="email" id="admin-new-email" placeholder="New admin email" autocomplete="off">
+                        <input type="password" id="admin-new-pass" placeholder="Password (min 8 characters)" autocomplete="new-password">
+                        <input type="password" id="admin-new-pass2" placeholder="Confirm password" autocomplete="new-password">
+                        <button id="admin-create-btn" class="btn btn-primary">Create admin</button>
+                    </div>
+                    <p id="admin-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="admin-list-count" class="count"></span>
+                        <button id="admin-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Email</th><th>Added</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="admins-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
     </div>
 
     <script src="../js/supabase-config.js"></script>

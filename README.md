@@ -20,6 +20,24 @@ Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for 
 
 The list of authorized machines is stored in Supabase so admins can change it from the Admin Panel and every user gets it automatically. To set up a new Supabase project for it, run `supabase/setup.sql` in that project's SQL Editor (instructions are at the top and bottom of the file), then put the project URL and publishable key in `Portal Extension 26.1/js/supabase-config.js` and its URL in `host_permissions` in `manifest.json`.
 
+## Admin accounts
+
+Admins sign in to the **Admin Panel** with a Supabase email/password account.
+The panel is organised into tabs — **Fingerprints**, **Task Types & Colors**,
+and **Admins** — and each list supports add, inline edit and delete. A
+**Remember me** box keeps the session on the device between visits.
+
+- **Managing admins** is done from the **Admins** tab: an existing admin can
+  create a new admin account (email + password) and remove admins. These run
+  through the `add_admin` / `list_admins` / `remove_admin` SQL functions in
+  `supabase/setup.sql`, so **re-run that file** in the SQL Editor after
+  updating to this version to create them. The last remaining admin cannot be
+  removed.
+- **Creating accounts** uses Supabase Auth email sign-up, so enable it under
+  **Authentication -> Providers -> Email** in the Supabase dashboard. If email
+  confirmation is on, the new admin must confirm their address before they can
+  sign in.
+
 ## Task types and colours
 
 The colour picker in the popup is driven by a **task-type catalogue** stored in

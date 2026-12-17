@@ -1,48 +1,55 @@
 // ============================================================================
 // ADMIN PANEL LOGIC
-// The fingerprint allowlist lives in Supabase (see supabase/setup.sql).
-// Admins sign in with their Supabase account; the database itself checks
-// they are listed in public.admins before accepting a change, so nothing in
-// this file can grant access on its own.
-// Every extension downloads the list (background.js), so changes reach all
-// users without editing code or pushing to git.
+// Admins sign in with their Supabase account (see supabase/setup.sql). The
+// database checks they are listed in public.admins before accepting any change,
+// so nothing in this file can grant access on its own. Every extension
+// downloads the fingerprint allowlist and the task-type catalogue
+// (background.js), so changes reach all users without editing code.
 // ============================================================================
 
 const AUTH_URL = `${SUPABASE_URL}/auth/v1`;
 const REST_URL = `${SUPABASE_URL}/rest/v1`;
-const SESSION_KEY = "adminSession"; // sessionStorage: cleared when the browser closes
+const SESSION_KEY = "adminSession";
 
 // Accounts from the old password-hash login are no longer used.
 chrome.storage.local.remove(["adminAccounts", "adminAccountsVersion"]);
 
-// ================================
-// 🔹 Supabase Auth
-// ================================
+// ============================================================================
+// Supabase Auth (with "Remember me")
+// A remembered session is kept in localStorage (survives closing the browser);
+// otherwise it lives in sessionStorage and is cleared when the browser closes.
+// ============================================================================
 function loadSession() {
   try {
-    return JSON.parse(sessionStorage.getItem(SESSION_KEY)) || null;
+    const raw = localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function saveSession(data) {
+function clearSession() {
+  localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+function saveSession(data, remember) {
+  const prev = loadSession();
+  const rememberFlag = remember === undefined ? prev?.remember ?? false : !!remember;
   const session = {
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
     expiresAt: Date.now() + (data.expires_in || 3600) * 1000,
     userId: data.user?.id,
     email: data.user?.email,
+    remember: rememberFlag,
   };
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  clearSession();
+  (rememberFlag ? localStorage : sessionStorage).setItem(SESSION_KEY, JSON.stringify(session));
   return session;
 }
 
-function clearSession() {
-  sessionStorage.removeItem(SESSION_KEY);
-}
-
-async function authRequest(grantType, body) {
+async function authRequest(grantType, body, remember) {
   const response = await fetch(`${AUTH_URL}/token?grant_type=${grantType}`, {
     method: "POST",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
@@ -52,14 +59,36 @@ async function authRequest(grantType, body) {
   if (!response.ok) {
     throw new Error(data.error_description || data.msg || data.message || `Sign-in failed (HTTP ${response.status})`);
   }
-  return saveSession(data);
+  return saveSession(data, remember);
 }
 
-function signIn(email, password) {
-  return authRequest("password", { email, password });
+function signIn(email, password, remember) {
+  return authRequest("password", { email, password }, remember);
 }
 
-// Returns a valid access token, refreshing it when it is about to expire.
+// Create a new Supabase Auth user through the public sign-up endpoint. This does
+// NOT change the current admin session (we keep our own session in storage).
+async function signUpUser(email, password) {
+  const response = await fetch(`${AUTH_URL}/signup`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error_description || data.msg || data.message || `Could not create the account (HTTP ${response.status})`);
+  }
+  const id = data.id || data.user?.id;
+  const confirmed = !!(
+    data.access_token ||
+    data.email_confirmed_at ||
+    data.confirmed_at ||
+    data.user?.email_confirmed_at ||
+    data.user?.confirmed_at
+  );
+  return { id, confirmed };
+}
+
 async function getAccessToken() {
   let session = loadSession();
   if (!session) throw new Error("Not signed in.");
@@ -83,9 +112,9 @@ async function signOut() {
   }
 }
 
-// ================================
-// 🔹 Database (PostgREST) requests as the signed-in admin
-// ================================
+// ============================================================================
+// Database (PostgREST) requests as the signed-in admin
+// ============================================================================
 async function api(path, { method = "GET", body, prefer } = {}) {
   const headers = {
     apikey: SUPABASE_PUBLISHABLE_KEY,
@@ -116,98 +145,121 @@ async function isAdmin(userId) {
   return Array.isArray(rows) && rows.length > 0;
 }
 
-// Tell this computer's extension to download the new list right away.
-function syncThisDevice() {
+function syncFingerprintsDevice() {
   chrome.runtime.sendMessage({ action: "syncFingerprints" }, () => void chrome.runtime.lastError);
 }
+function syncTaskTypesDevice() {
+  chrome.runtime.sendMessage({ action: "syncTaskTypes" }, () => void chrome.runtime.lastError);
+}
 
-// ================================
-// 🔹 Page
-// ================================
+// ============================================================================
+// Small DOM helpers
+// ============================================================================
+function cell(tr, content, className) {
+  const td = document.createElement("td");
+  if (className) td.className = className;
+  if (content instanceof Node) td.appendChild(content);
+  else td.textContent = content;
+  tr.appendChild(td);
+  return td;
+}
+
+function makeActionMsg(el) {
+  let timer = null;
+  return function show(text, type = "success", keep = false) {
+    const colors = { success: "#16a34a", error: "#dc2626", warn: "#d97706", info: "#6b7280" };
+    clearTimeout(timer);
+    el.style.color = colors[type] || colors.info;
+    el.textContent = text;
+    if (!keep) timer = setTimeout(() => (el.textContent = ""), 6000);
+  };
+}
+
+function emptyRow(tbody, text, cols) {
+  tbody.textContent = "";
+  const tr = document.createElement("tr");
+  tr.className = "empty-row";
+  const td = cell(tr, text);
+  td.colSpan = cols;
+  tbody.appendChild(tr);
+}
+
+function parseIdList(text) {
+  return [
+    ...new Set(
+      (text || "")
+        .split(/[^0-9]+/)
+        .map((s) => parseInt(s, 10))
+        .filter((n) => Number.isInteger(n) && n >= 0),
+    ),
+  ];
+}
+
+// ============================================================================
+// Page
+// ============================================================================
 document.addEventListener("DOMContentLoaded", () => {
+  // --- Login elements ---
   const loginSection = document.getElementById("login-section");
-  const mgmtSection = document.getElementById("management-section");
+  const appSection = document.getElementById("app-section");
   const loginForm = document.getElementById("admin-login-form");
   const emailInput = document.getElementById("admin-email");
   const passInput = document.getElementById("admin-pass");
+  const rememberInput = document.getElementById("remember-me");
   const loginBtn = document.getElementById("login-btn");
   const loginError = document.getElementById("login-error");
   const logoutBtn = document.getElementById("logout-btn");
   const emailLabel = document.getElementById("admin-email-label");
 
-  const newFpInput = document.getElementById("new-fingerprint");
-  const newLabelInput = document.getElementById("new-label");
-  const addBtn = document.getElementById("add-btn");
-  const actionMsg = document.getElementById("action-msg");
-  const fpListBody = document.getElementById("fingerprint-list");
-  const listCount = document.getElementById("list-count");
-  const refreshBtn = document.getElementById("refresh-btn");
-
-  let msgTimer = null;
-  function showAction(text, color, keep = false) {
-    clearTimeout(msgTimer);
-    actionMsg.style.color = color;
-    actionMsg.textContent = text;
-    if (!keep) msgTimer = setTimeout(() => (actionMsg.textContent = ""), 6000);
-  }
-
   function showLogin(message = "") {
+    appSection.classList.add("hidden");
     loginSection.classList.remove("hidden");
-    mgmtSection.classList.add("hidden");
     loginError.textContent = message;
   }
 
-  // Any request that fails because the session ended sends the admin back
-  // to the login form.
-  function handleApiError(err, prefix) {
+  function handleApiError(err, prefix, show) {
     if (err.status === 401 || /not signed in|refresh token/i.test(err.message)) {
       clearSession();
-      showLogin("❌ Your session ended. Please log in again.");
+      showLogin("Your session ended. Please sign in again.");
       return;
     }
-    showAction(`❌ ${prefix}: ${err.message}`, "#dc3545", true);
+    (show || (() => {}))(`${prefix}: ${err.message}`, "error", true);
   }
 
   async function showDashboard() {
     const session = loadSession();
     emailLabel.textContent = session?.email || "";
     loginSection.classList.add("hidden");
-    mgmtSection.classList.remove("hidden");
+    appSection.classList.remove("hidden");
     await loadFingerprints();
     await loadTaskTypes();
+    adminsLoaded = false; // load lazily when the tab is opened
   }
 
-  // Already signed in during this browser session?
-  if (loadSession()) {
-    showDashboard();
-  }
 
-  // ================================
-  // 🔹 Login / Logout
-  // ================================
+  // --- Login / Logout ---
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const email = emailInput.value.trim();
     const password = passInput.value;
     if (!email || !password) {
-      loginError.textContent = "❌ Please enter your email and password";
+      loginError.textContent = "Please enter your email and password.";
       return;
     }
-
     loginBtn.disabled = true;
     loginError.textContent = "";
     try {
-      const session = await signIn(email, password);
+      const session = await signIn(email, password, rememberInput.checked);
       if (!(await isAdmin(session.userId))) {
         await signOut();
-        loginError.textContent = "❌ This account is not an admin.";
+        loginError.textContent = "This account is not an admin.";
         return;
       }
       passInput.value = "";
       await showDashboard();
     } catch (err) {
       clearSession();
-      loginError.textContent = `❌ ${err.message}`;
+      loginError.textContent = err.message;
       passInput.value = "";
       passInput.focus();
     } finally {
@@ -217,154 +269,145 @@ document.addEventListener("DOMContentLoaded", () => {
 
   logoutBtn.addEventListener("click", async () => {
     await signOut();
-    fpListBody.textContent = "";
     showLogin();
   });
 
-  // ================================
-  // 🔹 Load and Render Fingerprints
-  // ================================
-  function cell(tr, content) {
-    const td = document.createElement("td");
-    if (content instanceof Node) td.appendChild(content);
-    else td.textContent = content;
-    tr.appendChild(td);
-    return td;
-  }
+  // --- Tabs ---
+  const tabs = Array.from(document.querySelectorAll(".tab"));
+  const panels = Array.from(document.querySelectorAll(".panel"));
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const name = tab.dataset.tab;
+      tabs.forEach((t) => t.classList.toggle("is-active", t === tab));
+      panels.forEach((p) => p.classList.toggle("is-active", p.id === `panel-${name}`));
+      if (name === "admins" && !adminsLoaded) loadAdmins();
+    });
+  });
 
-  function renderMessageRow(text) {
-    fpListBody.textContent = "";
-    const tr = document.createElement("tr");
-    const td = cell(tr, text);
-    td.colSpan = 5;
-    td.style.cssText = "text-align:center;color:#999;";
-    fpListBody.appendChild(tr);
-  }
+  // ==========================================================================
+  // FINGERPRINTS
+  // ==========================================================================
+  const newFpInput = document.getElementById("new-fingerprint");
+  const newLabelInput = document.getElementById("new-label");
+  const addFpBtn = document.getElementById("add-btn");
+  const fpListBody = document.getElementById("fingerprint-list");
+  const fpListCount = document.getElementById("list-count");
+  const fpRefreshBtn = document.getElementById("refresh-btn");
+  const showFpAction = makeActionMsg(document.getElementById("action-msg"));
+
+  let fpCache = [];
+  let editingFp = null;
 
   async function loadFingerprints() {
-    renderMessageRow("Loading…");
+    emptyRow(fpListBody, "Loading…", 5);
     let rows;
     try {
       rows = await api("allowed_fingerprints?select=fingerprint,label,added_at&order=added_at.desc");
     } catch (err) {
-      renderMessageRow("Could not load the list.");
-      handleApiError(err, "Could not load the list");
+      emptyRow(fpListBody, "Could not load the list.", 5);
+      handleApiError(err, "Could not load the list", showFpAction);
       return;
     }
-
-    listCount.textContent = `${rows.length} fingerprint${rows.length === 1 ? "" : "s"}`;
-    if (rows.length === 0) {
-      renderMessageRow("No fingerprints registered yet.");
-      return;
-    }
-
-    fpListBody.textContent = "";
-    rows.forEach((row, index) => {
-      const tr = document.createElement("tr");
-      const num = cell(tr, String(index + 1));
-      num.style.cssText = "font-weight:600;color:#495057;";
-
-      const code = document.createElement("code");
-      code.textContent = row.fingerprint;
-      cell(tr, code);
-      cell(tr, row.label || "");
-      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
-
-      const btn = document.createElement("button");
-      btn.className = "delete-btn";
-      btn.textContent = "🗑️ Remove";
-      btn.addEventListener("click", () => removeFingerprint(row.fingerprint));
-      cell(tr, btn);
-
-      fpListBody.appendChild(tr);
-    });
+    fpCache = Array.isArray(rows) ? rows : [];
+    renderFpRows();
   }
 
-  refreshBtn.addEventListener("click", loadFingerprints);
-
-  // ================================
-  // 🔹 Add New Fingerprint
-  // ================================
-  addBtn.addEventListener("click", async () => {
-    const newFp = newFpInput.value.trim().toLowerCase();
-    const label = newLabelInput.value.trim();
-
-    if (!newFp) {
-      showAction("❌ Please enter a fingerprint.", "#dc3545");
-      return;
+  function renderFpRows() {
+    fpListCount.textContent = `${fpCache.length} fingerprint${fpCache.length === 1 ? "" : "s"}`;
+    // identical rendering to loadFingerprints but from fpCache
+    if (!fpCache.length) { emptyRow(fpListBody, "No fingerprints registered yet.", 5); return; }
+    fpListBody.textContent = "";
+    fpCache.forEach((row, index) => fpRow(row, index));
+  }
+  function fpRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const code = document.createElement("code");
+    code.textContent = row.fingerprint;
+    cell(tr, code);
+    if (editingFp === row.fingerprint) {
+      const input = document.createElement("input");
+      input.type = "text"; input.className = "inline-input"; input.value = row.label || ""; input.maxLength = 200;
+      cell(tr, input);
+      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
+      const actions = document.createElement("td"); actions.className = "actions";
+      const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+      save.addEventListener("click", () => saveFingerprintLabel(row.fingerprint, input.value.trim()));
+      const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+      cancel.addEventListener("click", () => { editingFp = null; renderFpRows(); });
+      actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+      fpListBody.appendChild(tr); input.focus();
+    } else {
+      cell(tr, row.label || "");
+      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
+      const actions = document.createElement("td"); actions.className = "actions";
+      const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+      edit.addEventListener("click", () => { editingFp = row.fingerprint; renderFpRows(); });
+      const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+      del.addEventListener("click", () => removeFingerprint(row.fingerprint));
+      actions.appendChild(edit); actions.appendChild(del); tr.appendChild(actions);
+      fpListBody.appendChild(tr);
     }
-    if (!/^[a-f0-9]{64}$/.test(newFp)) {
-      showAction("❌ Invalid format. Must be a 64-character SHA-256 hash (lowercase hex).", "#dc3545");
-      return;
-    }
+  }
 
-    addBtn.disabled = true;
+  async function saveFingerprintLabel(fp, label) {
     try {
-      await api("allowed_fingerprints", {
-        method: "POST",
-        body: { fingerprint: newFp, label: label || null },
+      await api(`allowed_fingerprints?fingerprint=eq.${encodeURIComponent(fp)}`, {
+        method: "PATCH",
+        body: { label: label || null },
         prefer: "return=minimal",
       });
-      newFpInput.value = "";
-      newLabelInput.value = "";
-      showAction("✅ Fingerprint added. Every user's extension picks it up within about 5 minutes.", "#28a745");
-      syncThisDevice();
+      editingFp = null;
+      showFpAction("Name updated.", "success");
+      syncFingerprintsDevice();
       await loadFingerprints();
     } catch (err) {
-      if (err.code === "23505") {
-        showAction("⚠️ This fingerprint already exists in the list.", "#ff8800");
-      } else if (err.code === "42501") {
-        showAction("❌ The database refused the change: this account is not an admin.", "#dc3545", true);
-      } else {
-        handleApiError(err, "Could not add the fingerprint");
-      }
+      if (err.code === "42501") showFpAction("The database refused the change: this account is not an admin.", "error", true);
+      else handleApiError(err, "Could not update the name", showFpAction);
+    }
+  }
+
+  addFpBtn.addEventListener("click", async () => {
+    const newFp = newFpInput.value.trim().toLowerCase();
+    const label = newLabelInput.value.trim();
+    if (!newFp) { showFpAction("Please enter a fingerprint.", "error"); return; }
+    if (!/^[a-f0-9]{64}$/.test(newFp)) { showFpAction("Invalid format. Must be a 64-character SHA-256 hash (lowercase hex).", "error"); return; }
+    addFpBtn.disabled = true;
+    try {
+      await api("allowed_fingerprints", { method: "POST", body: { fingerprint: newFp, label: label || null }, prefer: "return=minimal" });
+      newFpInput.value = ""; newLabelInput.value = "";
+      showFpAction("Fingerprint added. Users pick it up within about 5 minutes.", "success");
+      syncFingerprintsDevice();
+      await loadFingerprints();
+    } catch (err) {
+      if (err.code === "23505") showFpAction("This fingerprint already exists in the list.", "warn");
+      else if (err.code === "42501") showFpAction("The database refused the change: this account is not an admin.", "error", true);
+      else handleApiError(err, "Could not add the fingerprint", showFpAction);
     } finally {
-      addBtn.disabled = false;
+      addFpBtn.disabled = false;
     }
   });
 
-  // Allow Enter key in the inputs
   [newFpInput, newLabelInput].forEach((input) =>
-    input.addEventListener("keypress", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        addBtn.click();
-      }
-    }),
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); addFpBtn.click(); } }),
   );
+  fpRefreshBtn.addEventListener("click", () => { editingFp = null; loadFingerprints(); });
 
-  // ================================
-  // 🔹 Remove Fingerprint
-  // ================================
-  async function removeFingerprint(fpToRemove) {
-    const shortFp = fpToRemove.substring(0, 16) + "...";
-    if (!confirm(`Are you sure you want to remove this fingerprint?\n\n${shortFp}`)) {
-      return;
-    }
-
+  async function removeFingerprint(fp) {
+    if (!confirm(`Remove this fingerprint?\n\n${fp.substring(0, 16)}…\n\nThat machine loses access within about 5 minutes.`)) return;
     try {
-      const deleted = await api(`allowed_fingerprints?fingerprint=eq.${encodeURIComponent(fpToRemove)}`, {
-        method: "DELETE",
-        prefer: "return=representation",
-      });
-      if (!Array.isArray(deleted) || deleted.length === 0) {
-        showAction("❌ Nothing was removed: it was already gone, or this account is not an admin.", "#dc3545", true);
-      } else {
-        showAction("🗑️ Fingerprint removed. That user loses access within about 5 minutes.", "#28a745");
-        syncThisDevice();
-      }
+      const deleted = await api(`allowed_fingerprints?fingerprint=eq.${encodeURIComponent(fp)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showFpAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
+      else { showFpAction("Fingerprint removed.", "success"); syncFingerprintsDevice(); }
       await loadFingerprints();
     } catch (err) {
-      handleApiError(err, "Could not remove the fingerprint");
+      handleApiError(err, "Could not remove the fingerprint", showFpAction);
     }
   }
 
-  // ================================
-  // 🔹 Task Types & Colours
-  // The task-type catalogue lives in Supabase (table task_types). Admins add,
-  // recolour, hide or remove categories here; every extension downloads the
-  // list (background.js) so changes reach all users without touching code.
-  // ================================
+  // ==========================================================================
+  // TASK TYPES
+  // ==========================================================================
   const ttLabel = document.getElementById("tt-label");
   const ttShort = document.getElementById("tt-short");
   const ttColor = document.getElementById("tt-color");
@@ -372,250 +415,276 @@ document.addEventListener("DOMContentLoaded", () => {
   const ttSgpIds = document.getElementById("tt-sgp-ids");
   const ttIcon = document.getElementById("tt-icon");
   const ttAddBtn = document.getElementById("tt-add-btn");
-  const ttActionMsg = document.getElementById("tt-action-msg");
   const ttListBody = document.getElementById("tasktype-list");
   const ttListCount = document.getElementById("tt-list-count");
   const ttRefreshBtn = document.getElementById("tt-refresh-btn");
+  const showTtAction = makeActionMsg(document.getElementById("tt-action-msg"));
 
-  let ttMsgTimer = null;
-  let taskTypesCache = [];
+  let ttCache = [];
+  let editingTt = null;
 
-  function showTtAction(text, color, keep = false) {
-    clearTimeout(ttMsgTimer);
-    ttActionMsg.style.color = color;
-    ttActionMsg.textContent = text;
-    if (!keep) ttMsgTimer = setTimeout(() => (ttActionMsg.textContent = ""), 6000);
-  }
-
-  // Tell this computer's extension to download the new catalogue right away.
-  function syncTaskTypesDevice() {
-    chrome.runtime.sendMessage({ action: "syncTaskTypes" }, () => void chrome.runtime.lastError);
-  }
-
-  // "84, 85 90" -> [84, 85, 90]; keeps whole numbers only, de-duplicated.
-  function parseIdList(text) {
-    return [
-      ...new Set(
-        (text || "")
-          .split(/[^0-9]+/)
-          .map((s) => parseInt(s, 10))
-          .filter((n) => Number.isInteger(n) && n >= 0),
-      ),
-    ];
-  }
-
-  // Build a stable key from the name, unique against the ones already used.
   function slugify(label, taken) {
-    let base = (label || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 40);
+    let base = (label || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
     if (!base) base = "task";
-    let key = base;
-    let n = 2;
+    let key = base, n = 2;
     while (taken.has(key)) key = `${base}_${n++}`.slice(0, 40);
     return key;
   }
 
-  function ttMessageRow(text) {
-    ttListBody.textContent = "";
-    const tr = document.createElement("tr");
-    const td = cell(tr, text);
-    td.colSpan = 8;
-    td.style.cssText = "text-align:center;color:#999;";
-    ttListBody.appendChild(tr);
-  }
-
   async function loadTaskTypes() {
-    if (!ttListBody) return;
-    ttMessageRow("Loading…");
+    emptyRow(ttListBody, "Loading…", 8);
     let rows;
     try {
-      rows = await api(
-        "task_types?select=key,label,short_name,icon,default_color,portal_ids,sgp_ids,sort_order,active&order=sort_order.asc",
-      );
+      rows = await api("task_types?select=key,label,short_name,icon,default_color,portal_ids,sgp_ids,sort_order,active&order=sort_order.asc");
     } catch (err) {
-      ttMessageRow("Could not load task types.");
-      handleApiError(err, "Could not load task types");
+      emptyRow(ttListBody, "Could not load task types.", 8);
+      handleApiError(err, "Could not load task types", showTtAction);
       return;
     }
+    ttCache = Array.isArray(rows) ? rows : [];
+    renderTaskTypes();
+  }
 
-    taskTypesCache = Array.isArray(rows) ? rows : [];
-    ttListCount.textContent = `${taskTypesCache.length} task type${taskTypesCache.length === 1 ? "" : "s"}`;
-    if (!taskTypesCache.length) {
-      ttMessageRow("No task types yet.");
-      return;
-    }
-
+  function renderTaskTypes() {
+    ttListCount.textContent = `${ttCache.length} task type${ttCache.length === 1 ? "" : "s"}`;
+    if (!ttCache.length) { emptyRow(ttListBody, "No task types yet.", 8); return; }
     ttListBody.textContent = "";
-    taskTypesCache.forEach((row, index) => {
-      const tr = document.createElement("tr");
+    ttCache.forEach((row, index) => ttListBody.appendChild(editingTt === row.key ? ttEditRow(row, index) : ttViewRow(row, index)));
+  }
 
-      const num = cell(tr, String(index + 1));
-      num.style.cssText = "font-weight:600;color:#495057;";
+  function ttViewRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const color = document.createElement("input");
+    color.type = "color"; color.className = "row-color-input";
+    color.value = /^#[0-9a-fA-F]{6}$/.test(row.default_color || "") ? row.default_color : "#cccccc";
+    color.title = "Change default color";
+    color.addEventListener("change", () => updateTaskType(row.key, { default_color: color.value }, "Default color updated."));
+    cell(tr, color);
+    cell(tr, row.label || "");
+    const code = document.createElement("code"); code.textContent = row.short_name || "";
+    cell(tr, code);
+    cell(tr, Array.isArray(row.portal_ids) ? row.portal_ids.join(", ") : "");
+    cell(tr, Array.isArray(row.sgp_ids) ? row.sgp_ids.join(", ") : "");
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    active.title = "Show this category to users";
+    active.addEventListener("change", () => updateTaskType(row.key, { active: active.checked }, active.checked ? "Shown to users." : "Hidden from users."));
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+    edit.addEventListener("click", () => { editingTt = row.key; renderTaskTypes(); });
+    const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+    del.addEventListener("click", () => removeTaskType(row.key, row.label));
+    actions.appendChild(edit); actions.appendChild(del); tr.appendChild(actions);
+    return tr;
+  }
 
-      const colorInput = document.createElement("input");
-      colorInput.type = "color";
-      colorInput.value = /^#[0-9a-fA-F]{6}$/.test(row.default_color || "")
-        ? row.default_color
-        : "#cccccc";
-      colorInput.title = "Change default colour";
-      colorInput.addEventListener("change", () =>
-        updateTaskType(row.key, { default_color: colorInput.value }, "Default colour updated."),
-      );
-      cell(tr, colorInput);
-
-      cell(tr, row.label || "");
-
-      const shortCode = document.createElement("code");
-      shortCode.textContent = row.short_name || "";
-      cell(tr, shortCode);
-
-      cell(tr, Array.isArray(row.portal_ids) ? row.portal_ids.join(", ") : "");
-      cell(tr, Array.isArray(row.sgp_ids) ? row.sgp_ids.join(", ") : "");
-
-      const activeInput = document.createElement("input");
-      activeInput.type = "checkbox";
-      activeInput.checked = row.active !== false;
-      activeInput.title = "Show this category to users";
-      activeInput.addEventListener("change", () =>
-        updateTaskType(
-          row.key,
-          { active: activeInput.checked },
-          activeInput.checked ? "Shown to users." : "Hidden from users.",
-        ),
-      );
-      cell(tr, activeInput);
-
-      const btn = document.createElement("button");
-      btn.className = "delete-btn";
-      btn.textContent = "🗑️ Remove";
-      btn.addEventListener("click", () => removeTaskType(row.key, row.label));
-      cell(tr, btn);
-
-      ttListBody.appendChild(tr);
+  function ttEditRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const color = document.createElement("input"); color.type = "color"; color.className = "row-color-input";
+    color.value = /^#[0-9a-fA-F]{6}$/.test(row.default_color || "") ? row.default_color : "#cccccc";
+    cell(tr, color);
+    const label = document.createElement("input"); label.type = "text"; label.className = "inline-input"; label.value = row.label || ""; label.maxLength = 80;
+    cell(tr, label);
+    const short = document.createElement("input"); short.type = "text"; short.className = "inline-input sm"; short.value = row.short_name || ""; short.maxLength = 24;
+    cell(tr, short);
+    const portal = document.createElement("input"); portal.type = "text"; portal.className = "inline-input sm"; portal.value = Array.isArray(row.portal_ids) ? row.portal_ids.join(", ") : "";
+    cell(tr, portal);
+    const sgp = document.createElement("input"); sgp.type = "text"; sgp.className = "inline-input sm"; sgp.value = Array.isArray(row.sgp_ids) ? row.sgp_ids.join(", ") : "";
+    cell(tr, sgp);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+    save.addEventListener("click", () => {
+      const patch = {
+        label: label.value.trim() || row.key,
+        short_name: short.value.trim(),
+        default_color: color.value,
+        portal_ids: parseIdList(portal.value),
+        sgp_ids: parseIdList(sgp.value),
+        active: active.checked,
+      };
+      editingTt = null;
+      updateTaskType(row.key, patch, "Task type updated.");
     });
+    const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { editingTt = null; renderTaskTypes(); });
+    actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+    return tr;
   }
 
   async function updateTaskType(key, patch, okMsg) {
     try {
-      await api(`task_types?key=eq.${encodeURIComponent(key)}`, {
-        method: "PATCH",
-        body: patch,
-        prefer: "return=minimal",
-      });
-      showTtAction(`✅ ${okMsg || "Saved."} Users update within about 5 minutes.`, "#28a745");
+      await api(`task_types?key=eq.${encodeURIComponent(key)}`, { method: "PATCH", body: patch, prefer: "return=minimal" });
+      showTtAction(`${okMsg || "Saved."} Users update within about 5 minutes.`, "success");
       syncTaskTypesDevice();
     } catch (err) {
-      if (err.code === "42501") {
-        showTtAction("❌ The database refused the change: this account is not an admin.", "#dc3545", true);
-      } else {
-        handleApiError(err, "Could not update the task type");
-      }
+      if (err.code === "42501") showTtAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.code === "23514") showTtAction("The database rejected a value (check the name and color).", "error", true);
+      else handleApiError(err, "Could not update the task type", showTtAction);
     }
     await loadTaskTypes();
   }
 
   async function removeTaskType(key, label) {
-    if (
-      !confirm(
-        `Remove this task type?\n\n${label || key}\n\nUsers will stop seeing it in their colour picker.`,
-      )
-    ) {
-      return;
-    }
+    if (!confirm(`Remove this task type?\n\n${label || key}\n\nUsers will stop seeing it in their color picker.`)) return;
     try {
-      const deleted = await api(`task_types?key=eq.${encodeURIComponent(key)}`, {
-        method: "DELETE",
-        prefer: "return=representation",
-      });
-      if (!Array.isArray(deleted) || deleted.length === 0) {
-        showTtAction("❌ Nothing was removed: it was already gone, or this account is not an admin.", "#dc3545", true);
-      } else {
-        showTtAction("🗑️ Task type removed. Users update within about 5 minutes.", "#28a745");
-        syncTaskTypesDevice();
-      }
+      const deleted = await api(`task_types?key=eq.${encodeURIComponent(key)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showTtAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
+      else { showTtAction("Task type removed. Users update within about 5 minutes.", "success"); syncTaskTypesDevice(); }
       await loadTaskTypes();
     } catch (err) {
-      handleApiError(err, "Could not remove the task type");
+      handleApiError(err, "Could not remove the task type", showTtAction);
     }
   }
 
-  async function addTaskType() {
+  ttAddBtn.addEventListener("click", async () => {
     const label = ttLabel.value.trim();
     const short = ttShort.value.trim();
     const color = ttColor.value;
     const portalIds = parseIdList(ttPortalIds.value);
     const sgpIds = parseIdList(ttSgpIds.value);
     const icon = ttIcon.value.trim() || "fa-tag";
-
-    if (!label) {
-      showTtAction("❌ Please enter a task name.", "#dc3545");
-      return;
-    }
-    if (!/^#[0-9a-fA-F]{6}$/.test(color)) {
-      showTtAction("❌ Please pick a valid colour.", "#dc3545");
-      return;
-    }
-
-    const taken = new Set(taskTypesCache.map((x) => x.key));
+    if (!label) { showTtAction("Please enter a task name.", "error"); return; }
+    if (!/^#[0-9a-fA-F]{6}$/.test(color)) { showTtAction("Please pick a valid color.", "error"); return; }
+    const taken = new Set(ttCache.map((x) => x.key));
     const key = slugify(label, taken);
-    const sortOrder =
-      taskTypesCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
-
+    const sortOrder = ttCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
     ttAddBtn.disabled = true;
     try {
       await api("task_types", {
         method: "POST",
-        body: {
-          key,
-          label,
-          short_name: short || label.slice(0, 24),
-          icon,
-          default_color: color,
-          portal_ids: portalIds,
-          sgp_ids: sgpIds,
-          sort_order: sortOrder,
-        },
+        body: { key, label, short_name: short || label.slice(0, 24), icon, default_color: color, portal_ids: portalIds, sgp_ids: sgpIds, sort_order: sortOrder },
         prefer: "return=minimal",
       });
-      ttLabel.value = "";
-      ttShort.value = "";
-      ttPortalIds.value = "";
-      ttSgpIds.value = "";
-      ttIcon.value = "";
-      ttColor.value = "#cccccc";
-      const idNote =
-        portalIds.length || sgpIds.length ? "" : " Add portal IDs later so it paints tiles.";
-      showTtAction(`✅ Task type added.${idNote} Users update within about 5 minutes.`, "#28a745");
+      ttLabel.value = ""; ttShort.value = ""; ttPortalIds.value = ""; ttSgpIds.value = ""; ttIcon.value = ""; ttColor.value = "#cccccc";
+      const idNote = portalIds.length || sgpIds.length ? "" : " Add portal IDs later so it paints tiles.";
+      showTtAction(`Task type added.${idNote} Users update within about 5 minutes.`, "success");
       syncTaskTypesDevice();
       await loadTaskTypes();
     } catch (err) {
-      if (err.code === "23505") {
-        showTtAction("⚠️ A task type with that name already exists.", "#ff8800");
-      } else if (err.code === "42501") {
-        showTtAction("❌ The database refused the change: this account is not an admin.", "#dc3545", true);
-      } else if (err.code === "23514") {
-        showTtAction("❌ The database rejected a value (check the name and colour).", "#dc3545", true);
-      } else {
-        handleApiError(err, "Could not add the task type");
-      }
+      if (err.code === "23505") showTtAction("A task type with that name already exists.", "warn");
+      else if (err.code === "42501") showTtAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.code === "23514") showTtAction("The database rejected a value (check the name and color).", "error", true);
+      else handleApiError(err, "Could not add the task type", showTtAction);
     } finally {
       ttAddBtn.disabled = false;
     }
-  }
-
-  if (ttAddBtn) ttAddBtn.addEventListener("click", addTaskType);
-  if (ttRefreshBtn) ttRefreshBtn.addEventListener("click", loadTaskTypes);
-  [ttLabel, ttShort, ttPortalIds, ttSgpIds, ttIcon].forEach((input) => {
-    if (!input) return;
-    input.addEventListener("keypress", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        ttAddBtn.click();
-      }
-    });
   });
 
+  [ttLabel, ttShort, ttPortalIds, ttSgpIds, ttIcon].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); ttAddBtn.click(); } }),
+  );
+  ttRefreshBtn.addEventListener("click", () => { editingTt = null; loadTaskTypes(); });
+
+  // ==========================================================================
+  // ADMINS
+  // ==========================================================================
+  const adminNewEmail = document.getElementById("admin-new-email");
+  const adminNewPass = document.getElementById("admin-new-pass");
+  const adminNewPass2 = document.getElementById("admin-new-pass2");
+  const adminCreateBtn = document.getElementById("admin-create-btn");
+  const adminListBody = document.getElementById("admins-list");
+  const adminListCount = document.getElementById("admin-list-count");
+  const adminRefreshBtn = document.getElementById("admin-refresh-btn");
+  const showAdminAction = makeActionMsg(document.getElementById("admin-action-msg"));
+
+  let adminsLoaded = false;
+
+  async function loadAdmins() {
+    emptyRow(adminListBody, "Loading…", 4);
+    let rows;
+    try {
+      rows = await api("rpc/list_admins", { method: "POST", body: {} });
+    } catch (err) {
+      emptyRow(adminListBody, "Could not load admins.", 4);
+      handleApiError(err, "Could not load admins", showAdminAction);
+      return;
+    }
+    adminsLoaded = true;
+    rows = Array.isArray(rows) ? rows : [];
+    const me = loadSession()?.userId;
+    adminListCount.textContent = `${rows.length} admin${rows.length === 1 ? "" : "s"}`;
+    if (!rows.length) { emptyRow(adminListBody, "No admins found.", 4); return; }
+    adminListBody.textContent = "";
+    rows.forEach((row, index) => {
+      const tr = document.createElement("tr");
+      cell(tr, String(index + 1), "num");
+      const emailTd = cell(tr, "");
+      emailTd.textContent = row.email || "(unknown)";
+      if (row.user_id === me) {
+        const badge = document.createElement("span"); badge.className = "badge you"; badge.textContent = "you";
+        emailTd.appendChild(document.createTextNode(" ")); emailTd.appendChild(badge);
+      }
+      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
+      const actions = document.createElement("td"); actions.className = "actions";
+      const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+      del.addEventListener("click", () => removeAdmin(row.user_id, row.email, row.user_id === me));
+      actions.appendChild(del); tr.appendChild(actions);
+      adminListBody.appendChild(tr);
+    });
+  }
+
+  async function removeAdmin(userId, email, isSelf) {
+    const warn = isSelf ? "\n\nThis is YOUR account — you will lose admin access." : "";
+    if (!confirm(`Remove admin access for:\n\n${email || userId}${warn}`)) return;
+    try {
+      await api("rpc/remove_admin", { method: "POST", body: { target: userId }, prefer: "return=minimal" });
+      showAdminAction("Admin removed.", "success");
+      if (isSelf) { await signOut(); showLogin("You removed your own admin access."); return; }
+      await loadAdmins();
+    } catch (err) {
+      if (/last admin/i.test(err.message)) showAdminAction("You can't remove the last admin.", "warn", true);
+      else if (err.code === "42501") showAdminAction("Only an admin can do that.", "error", true);
+      else handleApiError(err, "Could not remove the admin", showAdminAction);
+    }
+  }
+
+  adminCreateBtn.addEventListener("click", async () => {
+    const email = adminNewEmail.value.trim();
+    const pass = adminNewPass.value;
+    const pass2 = adminNewPass2.value;
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { showAdminAction("Please enter a valid email.", "error"); return; }
+    if (pass.length < 8) { showAdminAction("Password must be at least 8 characters.", "error"); return; }
+    if (pass !== pass2) { showAdminAction("The two passwords do not match.", "error"); return; }
+    adminCreateBtn.disabled = true;
+    try {
+      const { id, confirmed } = await signUpUser(email, pass);
+      if (!id) {
+        showAdminAction("The account was created, but its id wasn't returned, so it couldn't be made an admin automatically. Add it from the Supabase dashboard.", "warn", true);
+        return;
+      }
+      await api("rpc/add_admin", { method: "POST", body: { target: id }, prefer: "return=minimal" });
+      adminNewEmail.value = ""; adminNewPass.value = ""; adminNewPass2.value = "";
+      const note = confirmed ? "" : " If your project requires email confirmation, they must confirm via the emailed link before signing in.";
+      showAdminAction(`Admin account created.${note}`, "success", true);
+      if (adminsLoaded) await loadAdmins();
+    } catch (err) {
+      if (/already registered|already been registered|user already exists/i.test(err.message)) {
+        showAdminAction("That email already has an account. If they should be an admin, add them from the Supabase dashboard.", "warn", true);
+      } else if (/signups? not allowed|signup is disabled/i.test(err.message)) {
+        showAdminAction("Email sign-ups are disabled for this Supabase project. Enable them in Authentication → Providers → Email.", "error", true);
+      } else if (err.code === "42501") {
+        showAdminAction("The database refused: this account is not an admin.", "error", true);
+      } else {
+        showAdminAction(`Could not create the admin: ${err.message}`, "error", true);
+      }
+    } finally {
+      adminCreateBtn.disabled = false;
+    }
+  });
+
+  [adminNewEmail, adminNewPass, adminNewPass2].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); adminCreateBtn.click(); } }),
+  );
+  adminRefreshBtn.addEventListener("click", loadAdmins);
+
+  // Everything above is defined; now restore a remembered session if there is
+  // one. (Kept last so showDashboard -> loadFingerprints/loadTaskTypes only
+  // runs once all the element references above exist.)
+  if (loadSession()) showDashboard();
 });

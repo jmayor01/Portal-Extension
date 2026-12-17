@@ -56,6 +56,15 @@ create policy "Admins can remove fingerprints"
   to authenticated
   using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
 
+-- Admins can rename a fingerprint's label (added for the Admin Panel's edit).
+grant update (label) on public.allowed_fingerprints to authenticated;
+drop policy if exists "Admins can edit fingerprints" on public.allowed_fingerprints;
+create policy "Admins can edit fingerprints"
+  on public.allowed_fingerprints for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
 -- An admin can see their own row (that is how the extension checks
 -- "am I an admin?" and how the policies above find it). No one can see the
 -- full admin list through the API.
@@ -199,3 +208,79 @@ insert into public.task_types (key, label, short_name, icon, default_color, port
   ('validate', 'Validate',                    'Validate',   'fa-check',          '#b8a9c9', '{54}',     '{54}', 16),
   ('advance',  'Advance',                     'Advance',    'fa-forward',        '#e3b3ab', '{16}',     '{}',   17)
 on conflict (key) do nothing;
+
+
+-- ============================================================================
+-- Portal Extension: admin account management (added so admins can create and
+-- manage other admins from the Admin Panel instead of the Supabase dashboard).
+--
+-- Creating the Supabase Auth user itself still happens through the public
+-- sign-up endpoint (the Admin Panel calls it); these helpers only decide who
+-- is an admin. They are SECURITY DEFINER and each re-checks that the caller is
+-- already an admin, so the admins table keeps its "no direct writes" policy.
+--
+-- NOTE: for the Admin Panel's "Create admin account" to work, the project must
+-- allow email sign-ups (Authentication -> Providers -> Email). If "Confirm
+-- email" is on, the new admin must click the confirmation link before they can
+-- sign in; the admin row is created either way.
+-- ============================================================================
+
+-- Add an existing Auth user (by id) to the admins list.
+create or replace function public.add_admin(target uuid)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.admins ad where ad.user_id = auth.uid()) then
+    raise exception 'Only an admin can add admins' using errcode = '42501';
+  end if;
+  insert into public.admins (user_id) values (target) on conflict do nothing;
+end;
+$$;
+
+-- List the admins with their email (admins only). auth.users is not otherwise
+-- readable through the API; this function exposes only id/email/added_at.
+create or replace function public.list_admins()
+  returns table (user_id uuid, email text, added_at timestamptz)
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.admins ad where ad.user_id = auth.uid()) then
+    raise exception 'Only an admin can list admins' using errcode = '42501';
+  end if;
+  return query
+    select a.user_id, u.email::text, a.added_at
+    from public.admins a
+    join auth.users u on u.id = a.user_id
+    order by a.added_at;
+end;
+$$;
+
+-- Remove an admin. Refuses to remove the final admin so nobody is locked out.
+create or replace function public.remove_admin(target uuid)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+begin
+  if not exists (select 1 from public.admins ad where ad.user_id = auth.uid()) then
+    raise exception 'Only an admin can remove admins' using errcode = '42501';
+  end if;
+  if (select count(*) from public.admins) <= 1 then
+    raise exception 'Cannot remove the last admin' using errcode = 'P0001';
+  end if;
+  delete from public.admins where user_id = target;
+end;
+$$;
+
+revoke all on function public.add_admin(uuid) from anon, authenticated;
+revoke all on function public.list_admins() from anon, authenticated;
+revoke all on function public.remove_admin(uuid) from anon, authenticated;
+grant execute on function public.add_admin(uuid) to authenticated;
+grant execute on function public.list_admins() to authenticated;
+grant execute on function public.remove_admin(uuid) to authenticated;

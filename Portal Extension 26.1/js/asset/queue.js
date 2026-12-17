@@ -197,34 +197,27 @@ function filterTasks(keyword) {
  */
 async function colorCodedTask() {
   const data = await getStorageData([
-    "colorprep1",
-    "colormon1",
-    "colorq11",
-    "colorauth1",
-    "colorbl1",
-    "colorac1",
-    "coloriv1",
-    "colorq21",
-    "colorrev1",
-    "colorrem11",
-    "colorrem21",
-    "colorwork1",
-    "colorqw1",
-    "colorda1",
-    "colorvc1",
+    "taskTypesList",
+    "taskColorOverrides",
     "colorCodedTaskEnabled",
   ]);
 
   if (!data.colorCodedTaskEnabled || !isQueuePage()) return;
 
   try {
-    const colors = buildColorMap(data);
+    const list =
+      Array.isArray(data.taskTypesList) && data.taskTypesList.length
+        ? data.taskTypesList
+        : typeof DEFAULT_TASK_TYPES !== "undefined"
+          ? DEFAULT_TASK_TYPES
+          : [];
+    const overrides = data.taskColorOverrides || {};
     const currentUrl = window.location.href;
-    const urlSgpPortal = /^https:\/\/admin\.sgp\.fortify\.com\/Task\/Queue.*/;
+    const isSgp = /^https:\/\/admin\.sgp\.fortify\.com\/Task\/Queue.*/.test(
+      currentUrl
+    );
 
-    taskTypes = urlSgpPortal.test(currentUrl)
-      ? buildSgpTaskTypes(colors)
-      : buildDefaultTaskTypes(colors);
+    taskTypes = buildTaskTypeMap(list, overrides, isSgp);
 
     taskTiles = Array.from(
       document.getElementsByClassName("task-tile task-tile-js")
@@ -250,76 +243,31 @@ async function colorCodedTask() {
 }
 
 /**
- * Builds color map from storage data
- * @param {Object} data - Storage data
- * @returns {Object} Color map
+ * Builds a { [portalTaskTypeId]: { id, color, label, count } } map from the
+ * downloaded task-type list (js/task-types.js + Supabase sync) and this
+ * user's own colour overrides. The portal exposes a numeric data-task-type-id
+ * on each tile; a task type paints every id listed in portal_ids (or sgp_ids
+ * on the SGP portal).
+ * @param {Array} list - task types
+ * @param {Object} overrides - { key: "#rrggbb" } per-user colour choices
+ * @param {boolean} isSgp - true on the SGP portal
+ * @returns {Object} id -> task type
  */
-function buildColorMap(data) {
-  return {
-    prep: data.colorprep1 || "#ffb55a",
-    monitor: data.colormon1 || "#8CA4CC",
-    qa1: data.colorq11 || "#7ad3c6",
-    auth: data.colorauth1 || "#beb9db",
-    business: data.colorbl1 || "#90E0EF",
-    access: data.colorac1 || "#9bdcde",
-    input: data.coloriv1 || "#D0ECE7",
-    qa2: data.colorq21 || "#eacec4",
-    review: data.colorrev1 || "#dccef7",
-    rem1: data.colorrem11 || "#E8DAEF",
-    rem2: data.colorrem21 || "#F2D7D5",
-    work: data.colorwork1 || "#baf1e4",
-    qw: data.colorqw1 || "#cf91b1",
-    da: data.colorda1 || "#91cfa1",
-    vc: data.colorvc1 || "#CFCD91",
-  };
-}
-
-/**
- * Builds task types for SGP portal
- * @param {Object} colors - Color map
- * @returns {Object} Task types
- */
-function buildSgpTaskTypes(colors) {
-  return {
-    9: { id: "9", color: colors.prep, label: "PS", count: 0 },
-    10: { id: "10", color: colors.monitor, label: "Monitor", count: 0 },
-    11: { id: "11", color: colors.qa1, label: "QA1", count: 0 },
-    7: { id: "7", color: colors.review, label: "RW", count: 0 },
-    54: { id: "54", color: "#b8a9c9", label: "Validate", count: 0 },
-    84: { id: "84", color: colors.auth, label: "AS", count: 0 },
-    85: { id: "85", color: colors.business, label: "BL", count: 0 },
-    21: { id: "21", color: colors.qw, label: "QW", count: 0 },
-  };
-}
-
-/**
- * Builds task types for default portals
- * @param {Object} colors - Color map
- * @returns {Object} Task types
- */
-function buildDefaultTaskTypes(colors) {
-  return {
-    54: { id: "54", color: "#b8a9c9", label: "Validate", count: 0 },
-    88: { id: "88", color: colors.da, label: "DA Quality", count: 0 },
-    84: { id: "84", color: colors.auth, label: "AS", count: 0 },
-    85: { id: "85", color: colors.business, label: "BL", count: 0 },
-    64: { id: "64", color: colors.prep, label: "PS", count: 0 },
-    9: { id: "9", color: colors.prep, label: "PS", count: 0 },
-    4: { id: "4", color: colors.monitor, label: "Monitor", count: 0 },
-    5: { id: "5", color: colors.qa1, label: "QA1", count: 0 },
-    10: { id: "10", color: colors.auth, label: "Auth.", count: 0 },
-    11: { id: "11", color: colors.auth, label: "Sess.", count: 0 },
-    12: { id: "12", color: colors.access, label: "AC", count: 0 },
-    13: { id: "13", color: colors.input, label: "IV", count: 0 },
-    14: { id: "14", color: colors.qa2, label: "QA2", count: 0 },
-    16: { id: "16", color: "#e3b3ab", label: "Advance", count: 0 },
-    49: { id: "49", color: colors.rem1, label: "Rem1", count: 0 },
-    50: { id: "50", color: colors.rem2, label: "Rem2", count: 0 },
-    6: { id: "6", color: colors.review, label: "RW", count: 0 },
-    46: { id: "46", color: colors.work, label: "Work", count: 0 },
-    20: { id: "20", color: colors.vc, label: "VC", count: 0 },
-    21: { id: "21", color: colors.qw, label: "QW", count: 0 },
-  };
+function buildTaskTypeMap(list, overrides, isSgp) {
+  const map = {};
+  (Array.isArray(list) ? list : []).forEach((task) => {
+    if (!task || task.active === false) return;
+    const ids = isSgp ? task.sgp_ids : task.portal_ids;
+    if (!Array.isArray(ids)) return;
+    const color = overrides[task.key] || task.default_color || "#cccccc";
+    const label = task.short_name || task.label || task.key;
+    ids.forEach((rawId) => {
+      const id = String(rawId);
+      if (!id) return;
+      map[id] = { id, color, label, count: 0 };
+    });
+  });
+  return map;
 }
 
 /**

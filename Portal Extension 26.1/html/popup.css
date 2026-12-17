@@ -1920,3 +1920,11 @@ body.dark-mode .modal-cancel {
   background: #263543;
   color: #dbe4ee;
 }
+
+/* Empty state for the dynamic task colour picker */
+.color-picker-empty {
+  padding: 14px 12px;
+  text-align: center;
+  color: #888;
+  font-size: 13px;
+}

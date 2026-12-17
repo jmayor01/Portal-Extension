@@ -175,3 +175,10 @@ code {
   padding: 5px 10px;
   font-size: 12px;
 }
+
+/* Task-type management (Admin Panel) */
+.tasktype-add { flex-wrap: wrap; }
+.tasktype-add input[type="text"] { flex: 1 1 140px; min-width: 120px; }
+.tasktype-add input[type="color"] { width: 44px; min-width: 44px; padding: 2px; cursor: pointer; }
+#tasktype-table input[type="color"] { width: 40px; height: 26px; padding: 1px; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+.section-divider { border: none; border-top: 1px solid #e5e7eb; margin: 26px 0 18px; }

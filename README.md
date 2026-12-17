@@ -19,3 +19,22 @@ Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for 
 ## Fingerprint allowlist database
 
 The list of authorized machines is stored in Supabase so admins can change it from the Admin Panel and every user gets it automatically. To set up a new Supabase project for it, run `supabase/setup.sql` in that project's SQL Editor (instructions are at the top and bottom of the file), then put the project URL and publishable key in `Portal Extension 26.1/js/supabase-config.js` and its URL in `host_permissions` in `manifest.json`.
+
+## Task types and colours
+
+The colour picker in the popup is driven by a **task-type catalogue** stored in
+the same Supabase project (table `task_types`, created by `supabase/setup.sql`).
+Each task type has a name, a short badge, a default colour, and the portal's
+numeric task-type IDs it paints (`portal_ids`, and `sgp_ids` for the SGP portal).
+
+- **Admins** add, recolour, hide or remove task types from the **Admin Panel**
+  (Task Types & Colors section). Changes reach every user within about 5 minutes,
+  the same way the fingerprint allowlist does.
+- **Users** can still recolour any task in their own popup; that choice is saved
+  locally (`taskColorOverrides` in `chrome.storage`) and never touches the shared
+  list. The reset buttons revert a task to the admin-managed default.
+- To make a **new** task type actually colour tiles on the portal, give it the
+  portal's numeric task-type ID(s) when adding it.
+- Offline / before the first sync, the bundled list in
+  `Portal Extension 26.1/js/task-types.js` is used. Keep it in step with the seed
+  rows in `supabase/setup.sql`.

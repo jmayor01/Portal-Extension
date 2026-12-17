@@ -58,6 +58,50 @@
                 </table>
             </div>
 
+            <hr class="section-divider" />
+
+            <h3>🎨 Task Types &amp; Colors</h3>
+            <p class="help-text">
+                These are the task categories shown in every user's color picker, with
+                their default colors. Users can still recolor them on their own machine —
+                that choice stays local. To make a new category actually paint tiles on
+                the portal, enter the portal's numeric task-type ID(s) (comma separated).
+            </p>
+            <div class="add-box tasktype-add">
+                <input type="text" id="tt-label" placeholder="Task name (e.g. Threat Modelling)" maxlength="80">
+                <input type="text" id="tt-short" placeholder="Short badge (e.g. TM)" maxlength="24">
+                <input type="color" id="tt-color" value="#cccccc" title="Default color">
+                <input type="text" id="tt-portal-ids" placeholder="Portal IDs e.g. 84, 85">
+                <input type="text" id="tt-sgp-ids" placeholder="SGP IDs (optional)">
+                <input type="text" id="tt-icon" placeholder="Icon (optional, e.g. fa-bug)" maxlength="40">
+                <button id="tt-add-btn">➕ Add Task Type</button>
+            </div>
+            <p id="tt-action-msg" class="success"></p>
+
+            <div class="list-meta">
+                <span id="tt-list-count"></span>
+                <button id="tt-refresh-btn" class="secondary-btn" type="button">🔄 Refresh</button>
+            </div>
+            <div class="table-container">
+                <table id="tasktype-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Color</th>
+                            <th>Name</th>
+                            <th>Short</th>
+                            <th>Portal IDs</th>
+                            <th>SGP IDs</th>
+                            <th>Active</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tasktype-list">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+
             <button id="logout-btn" class="secondary-btn">🔒 Lock / Logout</button>
         </div>
     </div>

@@ -74,23 +74,16 @@ function showToast(title, message, type = "success", duration = 3500) {
 // original code so existing saved settings keep working.
 // ============================================================
 
-const COLOR_FIELDS = [
-  { picker: "colorprep", hex: "colorprephex", reset: "resetprep", storageColor: "colorprep1", storageHex: "colorprephex1", default: "#ffb55a" },
-  { picker: "colormon", hex: "colormonhex", reset: "resetmon", storageColor: "colormon1", storageHex: "colormonhex1", default: "#8CA4CC" },
-  { picker: "colorq1", hex: "colorq1hex", reset: "resetq1", storageColor: "colorq11", storageHex: "colorq1hex1", default: "#7ad3c6" },
-  { picker: "colorauth", hex: "colorauthhex", reset: "resetauth", storageColor: "colorauth1", storageHex: "colorauthhex1", default: "#beb9db" },
-  { picker: "colorbl", hex: "colorblhex", reset: "resetbl", storageColor: "colorbl1", storageHex: "colorblhex1", default: "#90E0EF" },
-  { picker: "colorac", hex: "colorachex", reset: "resetac", storageColor: "colorac1", storageHex: "colorachex1", default: "#9bdcde" },
-  { picker: "coloriv", hex: "colorivhex", reset: "resetiv", storageColor: "coloriv1", storageHex: "colorivhex1", default: "#D0ECE7" },
-  { picker: "colorq2", hex: "colorq2hex", reset: "resetq2", storageColor: "colorq21", storageHex: "colorq2hex1", default: "#eacec4" },
-  { picker: "colorrev", hex: "colorrevhex", reset: "resetrev", storageColor: "colorrev1", storageHex: "colorrevhex1", default: "#dccef7" },
-  { picker: "colorrem1", hex: "colorrem1hex", reset: "resetrem1", storageColor: "colorrem11", storageHex: "colorrem1hex1", default: "#E8DAEF" },
-  { picker: "colorrem2", hex: "colorrem2hex", reset: "resetrem2", storageColor: "colorrem21", storageHex: "colorrem2hex1", default: "#F2D7D5" },
-  { picker: "colorwork", hex: "colorworkhex", reset: "resetwork", storageColor: "colorwork1", storageHex: "colorworkhex1", default: "#baf1e4" },
-  { picker: "colorqw", hex: "colorqwhex", reset: "resetqw", storageColor: "colorqw1", storageHex: "colorqwhex1", default: "#cf91b1" },
-  { picker: "colorda", hex: "colordahex", reset: "resetda", storageColor: "colorda1", storageHex: "colordahex1", default: "#91cfa1" },
-  { picker: "colorvc", hex: "colorvchex", reset: "resetvc", storageColor: "colorvc1", storageHex: "colorvchex1", default: "#CFCD91" },
-];
+// Task-type colours are dynamic now (see js/task-types.js + the Supabase sync
+// in background.js). The picker rows are rendered from the downloaded list.
+// This legacy map lets the popup migrate colours saved by older versions,
+// which stored one chrome.storage key per task.
+const LEGACY_COLOR_KEYS = {
+  prep: "colorprep1", monitor: "colormon1", qa1: "colorq11", auth: "colorauth1",
+  business: "colorbl1", access: "colorac1", input: "coloriv1", qa2: "colorq21",
+  review: "colorrev1", rem1: "colorrem11", rem2: "colorrem21", work: "colorwork1",
+  qw: "colorqw1", da: "colorda1", vc: "colorvc1",
+};
 
 // [checkbox element id, storage key]. Names are irregular on
 // purpose (e.g. "blackoutCheckbox" -> "blackoutEnabled" but
@@ -171,15 +164,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Sanity-check that every element popup.js depends on actually
   // exists in the DOM (unchanged from the original diagnostic list).
   const elements = [
-    "noteCheckbox", "resetmon", "resetq1", "resetauth", "resetbl", "resetac",
-    "resetiv", "resetq2", "resetrev", "resetrem1", "resetrem2", "resetwork",
-    "resetda", "resetprep", "savecolorConfig", "resetcolorConfig",
-    "colorqw", "colorqwhex", "colorprep", "colorprephex", "colormon",
-    "colormonhex", "colorq1", "colorq1hex", "colorauth", "colorauthhex",
-    "colorbl", "colorblhex", "colorac", "colorachex", "coloriv",
-    "colorivhex", "colorq2", "colorq2hex", "colorrev", "colorrevhex",
-    "colorrem1", "colorrem1hex", "colorrem2", "colorrem2hex", "colorwork",
-    "colorworkhex", "colorda", "colordahex", "colorvc", "colorvchex",
+    "noteCheckbox", "savecolorConfig", "resetcolorConfig",
     "usernameInput", "shiftInput", "fullnameInput", "emailInput",
     "locationInput", "colorCodedTaskCheckbox", "filterbyAssessment",
     "filterbyCheckbox", "blackoutCheckbox", "prioCheckbox", "testersCheckbox",
@@ -218,8 +203,160 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // Wire up two-way sync for every task-color swatch
-  COLOR_FIELDS.forEach((field) => syncColorAndHex(field.picker, field.hex));
+  // Wire up two-way colour/HEX sync for one rendered row.
+  // (syncColorAndHex is defined just above.)
+
+  // ============================================================
+  // DYNAMIC TASK-COLOUR PICKER
+  // The task list and default colours come from Supabase (synced by
+  // background.js into chrome.storage.local.taskTypesList), with the bundled
+  // js/task-types.js list as the offline fallback. Each user's own colour
+  // choices are saved locally in chrome.storage.local.taskColorOverrides and
+  // never touch the shared list. Admins add/edit task types in the Admin Panel.
+  // ============================================================
+
+  const colorInputId = (key) => `color_${key}`;
+  const hexInputId = (key) => `colorhex_${key}`;
+
+  let TASK_TYPES = [];
+  let taskColorOverrides = {};
+
+  function getTaskTypesList() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get(["taskTypesList"], (data) => {
+        const list =
+          Array.isArray(data.taskTypesList) && data.taskTypesList.length
+            ? data.taskTypesList
+            : typeof DEFAULT_TASK_TYPES !== "undefined"
+              ? DEFAULT_TASK_TYPES
+              : [];
+        resolve(
+          list
+            .filter((x) => x && x.key && x.active !== false)
+            .slice()
+            .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+        );
+      });
+    });
+  }
+
+  function effectiveColor(task) {
+    return taskColorOverrides[task.key] || task.default_color || "#cccccc";
+  }
+
+  // Load this user's saved colours, migrating once from the old per-task
+  // storage keys used by versions before the picker became dynamic.
+  function loadTaskColorOverrides(taskTypes) {
+    return new Promise((resolve) => {
+      const legacyKeys = Object.values(LEGACY_COLOR_KEYS);
+      chrome.storage.local.get(["taskColorOverrides", ...legacyKeys], (data) => {
+        if (data.taskColorOverrides && typeof data.taskColorOverrides === "object") {
+          resolve({ ...data.taskColorOverrides });
+          return;
+        }
+        const defaults = {};
+        taskTypes.forEach((x) => (defaults[x.key] = (x.default_color || "").toLowerCase()));
+        const migrated = {};
+        Object.entries(LEGACY_COLOR_KEYS).forEach(([key, legacyKey]) => {
+          const v = data[legacyKey];
+          if (
+            typeof v === "string" &&
+            /^#[0-9a-fA-F]{6}$/.test(v) &&
+            v.toLowerCase() !== defaults[key]
+          ) {
+            migrated[key] = v;
+          }
+        });
+        chrome.storage.local.set({ taskColorOverrides: migrated });
+        resolve(migrated);
+      });
+    });
+  }
+
+  function renderColorPicker() {
+    const container = document.getElementById("colorPickerRows");
+    if (!container) return;
+    container.textContent = "";
+
+    if (!TASK_TYPES.length) {
+      const empty = document.createElement("div");
+      empty.className = "color-picker-empty";
+      empty.textContent =
+        "No task types yet. An admin can add them in the Admin Panel.";
+      container.appendChild(empty);
+      return;
+    }
+
+    TASK_TYPES.forEach((task) => {
+      const color = effectiveColor(task);
+
+      const row = document.createElement("div");
+      row.className = "picker-row";
+
+      const nameWrap = document.createElement("div");
+      nameWrap.className = "picker-task-name";
+      const iconWrap = document.createElement("div");
+      iconWrap.className = "picker-task-icon";
+      const icon = document.createElement("i");
+      icon.className = `fa ${task.icon || "fa-tag"}`;
+      iconWrap.appendChild(icon);
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = task.label || task.key;
+      nameWrap.appendChild(iconWrap);
+      nameWrap.appendChild(nameSpan);
+
+      const group = document.createElement("div");
+      group.className = "input-group";
+
+      const colorInput = document.createElement("input");
+      colorInput.type = "color";
+      colorInput.id = colorInputId(task.key);
+      colorInput.value = color;
+
+      const hexInput = document.createElement("input");
+      hexInput.type = "text";
+      hexInput.id = hexInputId(task.key);
+      hexInput.minLength = 7;
+      hexInput.value = color.toUpperCase();
+
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "picker-reset";
+      resetBtn.title = "Reset to default colour";
+      resetBtn.dataset.key = task.key;
+      const resetIcon = document.createElement("i");
+      resetIcon.className = "fa fa-refresh";
+      resetBtn.appendChild(resetIcon);
+
+      group.appendChild(colorInput);
+      group.appendChild(hexInput);
+      group.appendChild(resetBtn);
+      row.appendChild(nameWrap);
+      row.appendChild(group);
+      container.appendChild(row);
+
+      syncColorAndHex(colorInput.id, hexInput.id);
+    });
+  }
+
+  async function setupColorPicker() {
+    TASK_TYPES = await getTaskTypesList();
+    taskColorOverrides = await loadTaskColorOverrides(TASK_TYPES);
+    renderColorPicker();
+  }
+
+  // Collect the colours currently shown, keeping only those changed away from
+  // the task default (so unchanged tasks keep tracking the admin default).
+  function collectColorOverrides() {
+    const overrides = {};
+    TASK_TYPES.forEach((task) => {
+      const input = document.getElementById(colorInputId(task.key));
+      if (!input || !input.value) return;
+      const def = (task.default_color || "").toLowerCase();
+      if (input.value.toLowerCase() !== def) overrides[task.key] = input.value;
+    });
+    return overrides;
+  }
 
   // ✅ Gate the popup's real functionality behind LicenseGuard (auth.js),
   // not just the raw "licenseActivated" flag — this re-validates the
@@ -235,10 +372,10 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
   function showMainContent() {
+    setupColorPicker();
     const storageKeys = [
       "fonstylepage",
       "username", "shift", "location", "email", "fullname",
-      ...COLOR_FIELDS.flatMap((f) => [f.storageColor, f.storageHex]),
       ...CHECKBOX_FIELDS.map(([, storageKey]) => storageKey),
     ];
 
@@ -262,13 +399,7 @@ document.addEventListener("DOMContentLoaded", function () {
       document.getElementById("fontSelector").value =
         data.fonstylepage || DEFAULT_FONT_STACK;
 
-      // Task colors
-      COLOR_FIELDS.forEach((field) => {
-        document.getElementById(field.picker).value =
-          data[field.storageColor] || field.default;
-        document.getElementById(field.hex).value =
-          data[field.storageHex] || field.default;
-      });
+      // Task colours are rendered dynamically — see setupColorPicker().
 
       // User details
       document.getElementById("usernameInput").value = data.username || "";
@@ -391,11 +522,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // --- Save Configuration (everything) ---
     document.getElementById("saveConfig").addEventListener("click", () => {
-      const colorValues = {};
-      COLOR_FIELDS.forEach((field) => {
-        colorValues[field.storageColor] = document.getElementById(field.picker).value;
-        colorValues[field.storageHex] = document.getElementById(field.hex).value;
-      });
+      taskColorOverrides = collectColorOverrides();
 
       const checkboxValues = {};
       CHECKBOX_FIELDS.forEach(([checkboxId, storageKey]) => {
@@ -409,7 +536,7 @@ document.addEventListener("DOMContentLoaded", function () {
         fullname: document.getElementById("fullnameInput").value,
         email: document.getElementById("emailInput").value,
         location: document.getElementById("locationInput").value,
-        ...colorValues,
+        taskColorOverrides,
         ...checkboxValues,
       };
 
@@ -468,19 +595,13 @@ document.addEventListener("DOMContentLoaded", function () {
         event.preventDefault();
         event.stopPropagation();
 
-        const newValues = {};
-        COLOR_FIELDS.forEach((field) => {
-          newValues[field.storageColor] = document.getElementById(field.picker).value;
-          newValues[field.storageHex] = document.getElementById(field.hex).value;
-        });
-
-        // NOTE: kept as a direct toast (no chrome.storage.local.set call)
-        // to match the original behavior exactly — "Save Task Colors"
-        // shows the confirmation toast without persisting to storage here.
-        showToast(
-          "Colors Saved",
-          "Your task colors have been saved successfully.",
-          "success",
+        taskColorOverrides = collectColorOverrides();
+        updateStorage(
+          { taskColorOverrides },
+          {
+            title: "Colors Saved",
+            message: "Your task colors have been saved successfully.",
+          },
         );
       });
 
@@ -488,44 +609,27 @@ document.addEventListener("DOMContentLoaded", function () {
     // COLOR PICKER RESET HANDLERS
     // ============================================================
 
-    const colorDefaultsById = {};
-    COLOR_FIELDS.forEach((field) => {
-      colorDefaultsById[field.reset] = [field.picker, field.hex, field.default];
-    });
-
-    // --- Individual swatch reset ---
+    // --- Individual swatch reset (revert that row to its default colour) ---
     document.addEventListener("click", (event) => {
       const resetButton = event.target.closest(".picker-reset");
-
       if (!resetButton) return;
 
-      const config = colorDefaultsById[resetButton.id];
+      const key = resetButton.dataset.key;
+      const task = TASK_TYPES.find((x) => x.key === key);
+      if (!task) return;
 
-      if (!config) return;
-
-      // Prevent button/link default behavior
       event.preventDefault();
       event.stopPropagation();
 
-      const [colorId, hexId, defaultColor] = config;
-
-      const colorInput = document.getElementById(colorId);
-      const hexInput = document.getElementById(hexId);
+      const defaultColor = task.default_color || "#cccccc";
+      const colorInput = document.getElementById(colorInputId(key));
+      const hexInput = document.getElementById(hexInputId(key));
 
       if (colorInput) {
         colorInput.value = defaultColor;
-
-        // Update the color/HEX synchronization
-        colorInput.dispatchEvent(
-          new Event("input", {
-            bubbles: true,
-          }),
-        );
+        colorInput.dispatchEvent(new Event("input", { bubbles: true }));
       }
-
-      if (hexInput) {
-        hexInput.value = defaultColor.toUpperCase();
-      }
+      if (hexInput) hexInput.value = defaultColor.toUpperCase();
     });
 
     // --- Reset all swatches ---
@@ -536,21 +640,21 @@ document.addEventListener("DOMContentLoaded", function () {
         event.preventDefault();
         event.stopPropagation();
 
-        const storageValues = {};
-
-        COLOR_FIELDS.forEach((field) => {
-          const colorInput = document.getElementById(field.picker);
-          const hexInput = document.getElementById(field.hex);
-
-          if (colorInput) colorInput.value = field.default;
-          if (hexInput) hexInput.value = field.default.toUpperCase();
-
-          storageValues[field.storageColor] = field.default;
-          storageValues[field.storageHex] = field.default;
+        TASK_TYPES.forEach((task) => {
+          const defaultColor = task.default_color || "#cccccc";
+          const colorInput = document.getElementById(colorInputId(task.key));
+          const hexInput = document.getElementById(hexInputId(task.key));
+          if (colorInput) colorInput.value = defaultColor;
+          if (hexInput) hexInput.value = defaultColor.toUpperCase();
         });
 
-        // Save default colors to Chrome storage
-        chrome.storage.local.set(storageValues);
+        // Clear this user's colour choices so every task follows the
+        // admin-managed default again.
+        taskColorOverrides = {};
+        updateStorage(
+          { taskColorOverrides: {} },
+          { title: "Colors Reset", message: "Task colors reset to defaults." },
+        );
       });
     }
 
@@ -591,13 +695,14 @@ document.addEventListener("DOMContentLoaded", function () {
       document.getElementById("emailInput").value = "";
       document.getElementById("locationInput").value = "";
 
-      const colorValues = {};
-      COLOR_FIELDS.forEach((field) => {
-        document.getElementById(field.picker).value = field.default;
-        document.getElementById(field.hex).value = field.default;
-        colorValues[field.storageColor] = field.default;
-        colorValues[field.storageHex] = field.default;
+      TASK_TYPES.forEach((task) => {
+        const defaultColor = task.default_color || "#cccccc";
+        const colorInput = document.getElementById(colorInputId(task.key));
+        const hexInput = document.getElementById(hexInputId(task.key));
+        if (colorInput) colorInput.value = defaultColor;
+        if (hexInput) hexInput.value = defaultColor.toUpperCase();
       });
+      taskColorOverrides = {};
 
       setAllCheckboxes(false);
 
@@ -613,7 +718,7 @@ document.addEventListener("DOMContentLoaded", function () {
         fullname: "",
         email: "",
         location: "",
-        ...colorValues,
+        taskColorOverrides: {},
         ...checkboxValues,
       };
 

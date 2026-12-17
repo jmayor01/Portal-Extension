@@ -3,7 +3,7 @@
 // ============================================================================
 
 // ✅ Load shared fingerprints
-importScripts("fingerprints.js", "supabase-config.js");
+importScripts("fingerprints.js", "task-types.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -325,6 +325,90 @@ chrome.alarms.get(FINGERPRINT_SYNC_ALARM, (existing) => {
 
 syncFingerprintsQuietly();
 
+// ============================================================================
+// TASK TYPES SYNC
+// The task-type colour catalogue lives in Supabase (table task_types, see
+// supabase/setup.sql). Admins edit it from the Admin Panel; every extension
+// downloads it on start-up and every 5 minutes and keeps the last good copy
+// in chrome.storage.local (taskTypesList, with taskTypesSource = "server"),
+// so the colour picker and portal colour-coding keep working offline. Until
+// the first successful download, the bundled list in task-types.js is used.
+//
+// As with the fingerprint list, an empty answer is ignored rather than stored
+// (a misconfigured database returns [] for "not allowed to read").
+// ============================================================================
+
+const TASK_TYPES_SYNC_ALARM = "taskTypesSync";
+let _taskTypesSyncInFlight = null;
+
+function normalizeTaskType(row) {
+  if (!row || typeof row.key !== "string") return null;
+  const ids = (v) =>
+    Array.isArray(v)
+      ? v.map((n) => parseInt(n, 10)).filter((n) => Number.isInteger(n))
+      : [];
+  return {
+    key: row.key,
+    label: typeof row.label === "string" ? row.label : row.key,
+    short_name: typeof row.short_name === "string" ? row.short_name : "",
+    icon: typeof row.icon === "string" && row.icon ? row.icon : "fa-tag",
+    default_color: /^#[0-9a-fA-F]{6}$/.test(row.default_color || "")
+      ? row.default_color
+      : "#cccccc",
+    portal_ids: ids(row.portal_ids),
+    sgp_ids: ids(row.sgp_ids),
+    sort_order: Number.isInteger(row.sort_order) ? row.sort_order : 0,
+    active: row.active !== false,
+  };
+}
+
+function syncTaskTypesFromServer() {
+  if (_taskTypesSyncInFlight) return _taskTypesSyncInFlight;
+
+  _taskTypesSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/task_types?select=key,label,short_name,icon,default_color,portal_ids,sgp_ids,sort_order,active&active=eq.true&order=sort_order.asc`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows.map(normalizeTaskType).filter(Boolean)
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned an empty task-type list; keeping the current one.");
+    }
+
+    await chrome.storage.local.set({
+      taskTypesList: list,
+      taskTypesSource: "server",
+      taskTypesSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _taskTypesSyncInFlight = null;
+  });
+
+  return _taskTypesSyncInFlight;
+}
+
+function syncTaskTypesQuietly() {
+  syncTaskTypesFromServer().catch((err) =>
+    console.warn("Task-type list sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === TASK_TYPES_SYNC_ALARM) syncTaskTypesQuietly();
+});
+
+chrome.alarms.get(TASK_TYPES_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(TASK_TYPES_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncTaskTypesQuietly();
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -361,6 +445,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Download the allowlist now (setup page, Admin Panel after a change)
   if (msg.action === "syncFingerprints") {
     syncFingerprintsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Download the task-type catalogue now (Admin Panel after a change).
+  if (msg.action === "syncTaskTypes") {
+    syncTaskTypesFromServer()
       .then((list) => sendResponse({ ok: true, count: list.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

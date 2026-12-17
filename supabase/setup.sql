@@ -110,3 +110,92 @@ on conflict (fingerprint) do nothing;
 -- delete from public.admins
 -- where user_id = (select id from auth.users where email = 'admin@example.com');
 -- ============================================================================
+
+
+-- ============================================================================
+-- Portal Extension: task-type colour catalogue (added for the dynamic
+-- "Color Picker per Task" feature).
+--
+-- task_types  the list of task categories every extension downloads and shows
+--             in the popup's colour picker. Each row carries a default colour
+--             and the portal's numeric task-type IDs it paints. Anyone with
+--             the publishable key can READ it; only admins can ADD / EDIT /
+--             REMOVE rows (same model as allowed_fingerprints above).
+--
+--             portal_ids  numeric data-task-type-id values this category paints
+--                         on the AMS/EU/EMEA/APAC portals.
+--             sgp_ids     the same, for the SGP portal (its IDs differ).
+--
+-- Users can still recolour any category in their own popup; that choice is
+-- saved locally on their machine and never touches this table.
+-- ============================================================================
+
+create table if not exists public.task_types (
+  key           text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
+  label         text not null check (char_length(label) between 1 and 80),
+  short_name    text not null default '' check (char_length(short_name) <= 24),
+  icon          text not null default 'fa-tag' check (char_length(icon) <= 40),
+  default_color text not null default '#cccccc' check (default_color ~* '^#[0-9a-fA-F]{6}$'),
+  portal_ids    integer[] not null default '{}',
+  sgp_ids       integer[] not null default '{}',
+  sort_order    integer not null default 0,
+  active        boolean not null default true,
+  updated_at    timestamptz not null default now(),
+  updated_by    uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.task_types enable row level security;
+
+-- Read for everyone, add/edit/remove for signed-in users; the policies below
+-- then limit writes to admins.
+revoke all on public.task_types from anon, authenticated;
+grant select on public.task_types to anon, authenticated;
+grant insert, update, delete on public.task_types to authenticated;
+
+drop policy if exists "Anyone can read task types" on public.task_types;
+create policy "Anyone can read task types"
+  on public.task_types for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Admins can add task types" on public.task_types;
+create policy "Admins can add task types"
+  on public.task_types for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit task types" on public.task_types;
+create policy "Admins can edit task types"
+  on public.task_types for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can remove task types" on public.task_types;
+create policy "Admins can remove task types"
+  on public.task_types for delete
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+-- Seed the categories the extension shipped with, so the picker looks the same
+-- on day one. 'portal_ids' / 'sgp_ids' come from the colour map that used to be
+-- hard-coded in js/asset/queue.js. Re-running leaves existing rows untouched.
+insert into public.task_types (key, label, short_name, icon, default_color, portal_ids, sgp_ids, sort_order) values
+  ('prep',     'Preparation and Setup',       'PS',         'fa-cog',            '#ffb55a', '{64,9}',   '{9}',  1),
+  ('monitor',  'Monitoring Webinspect',       'Monitor',    'fa-search',         '#8CA4CC', '{4}',      '{10}', 2),
+  ('qa1',      'Quality 1',                   'QA1',        'fa-star',           '#7ad3c6', '{5}',      '{11}', 3),
+  ('auth',     'Authentication and Session',  'AS',         'fa-lock',           '#beb9db', '{84,10,11}','{84}', 4),
+  ('business', 'Business Logic',              'BL',         'fa-code',           '#90E0EF', '{85}',     '{85}', 5),
+  ('access',   'Access Control',              'AC',         'fa-key',            '#9bdcde', '{12}',     '{}',   6),
+  ('input',    'Input Validation',            'IV',         'fa-check-square-o', '#D0ECE7', '{13}',     '{}',   7),
+  ('qa2',      'Quality 2',                   'QA2',        'fa-star-o',         '#eacec4', '{14}',     '{}',   8),
+  ('review',   'Review',                      'RW',         'fa-comments',       '#dccef7', '{6}',      '{7}',  9),
+  ('rem1',     'Remediation 1',               'Rem1',       'fa-wrench',         '#E8DAEF', '{49}',     '{}',   10),
+  ('rem2',     'Remediation 2',               'Rem2',       'fa-wrench',         '#F2D7D5', '{50}',     '{}',   11),
+  ('work',     'Work',                        'Work',       'fa-briefcase',      '#baf1e4', '{46}',     '{}',   12),
+  ('qw',       'Quality',                     'QW',         'fa-check-circle',   '#cf91b1', '{21}',     '{21}', 13),
+  ('da',       'DA Quality',                  'DA Quality', 'fa-line-chart',     '#91cfa1', '{88}',     '{}',   14),
+  ('vc',       'Vulnerability Challenge',     'VC',         'fa-shield',         '#CFCD91', '{20}',     '{}',   15),
+  ('validate', 'Validate',                    'Validate',   'fa-check',          '#b8a9c9', '{54}',     '{54}', 16),
+  ('advance',  'Advance',                     'Advance',    'fa-forward',        '#e3b3ab', '{16}',     '{}',   17)
+on conflict (key) do nothing;

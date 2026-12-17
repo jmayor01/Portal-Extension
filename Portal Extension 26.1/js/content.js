@@ -76,14 +76,21 @@ async function autoLogin() {
     return;
   }
 
-  // Create a Promise wrapper for chrome.storage.local.get
+  // Passwords are stored encrypted; the background worker decrypts them.
   const getStoredData = (keys) =>
-    new Promise((resolve) => {
-      chrome.storage.local.get(keys, resolve);
+    new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ action: "getCredentials", keys }, (response) => {
+        if (chrome.runtime.lastError || !response?.values) {
+          reject(new Error(chrome.runtime.lastError?.message || response?.error || "No credentials"));
+          return;
+        }
+        resolve(response.values);
+      });
     });
 
   try {
     const storedData = await getStoredData(credentials);
+    if (!storedData[credentials[0]] || !storedData[credentials[1]]) return;
 
     emailField.value = storedData[credentials[0]] || "";
     passField.value = storedData[credentials[1]] || "";

@@ -1,4 +1,28 @@
+// The portal rejects POSTs without an anti-forgery token that belongs to
+// the current login session. A token copied from one person's session
+// stops working for everyone else (and for that person after they log out),
+// so read a fresh one from the Vulnerability Library page each time.
+const VULN_LIBRARY_PAGE = "https://admin.ams.fortify.com/VulnerabilityLibrary";
+
+async function getRequestVerificationToken() {
+  const response = await fetch(VULN_LIBRARY_PAGE, { credentials: "include" });
+  if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+
+  const html = await response.text();
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const token = doc.querySelector('input[name="__RequestVerificationToken"]')?.value;
+  if (!token) {
+    throw new Error("No request verification token found (are you logged in to AMS?)");
+  }
+  return token;
+}
+
 document.addEventListener("DOMContentLoaded", () => {
+  const version = chrome.runtime.getManifest().version;
+  document.querySelectorAll(".ext-version").forEach((el) => {
+    el.textContent = version;
+  });
+
   const searchBtn = document.getElementById("searchBtn");
   const searchInput = document.getElementById("searchInput");
   const tableContainer = document.getElementById("sidebarTableContainer");
@@ -16,13 +40,13 @@ document.addEventListener("DOMContentLoaded", () => {
     tableContainer.innerHTML = "<p>Loading...</p>";
 
     try {
+      const token = await getRequestVerificationToken();
       const response = await fetch(
         "https://admin.ams.fortify.com/VulnerabilityLibrary/GetVulnLibraryTable",
         {
           method: "POST",
           headers: {
-            "__requestverificationtoken":
-              "8vur20_r2PQ6_WLY3nZYvOA17Wk7JZSnoZx5FFrPv1dG71NaiHYN0ZRgWJnQrjja4iW_m-d3p4R0oE0eQsegoCUwB3A3PChxxddD35CVnLjE54kmkEmZHDAfvRY-qOiwvycVmw2",
+            "__requestverificationtoken": token,
             accept: "application/json, text/javascript, */*; q=0.01",
             "content-type": "application/json; charset=UTF-8",
             "x-requested-with": "XMLHttpRequest",

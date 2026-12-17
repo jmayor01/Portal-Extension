@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Portal Extension 26.9.7",
-  "version": "26.9",
+  "name": "Portal Extension",
+  "version": "26.9.7",
   "description": "This extension was created by APJ TEAM",
   
   "host_permissions": [
@@ -12,7 +12,7 @@
     "https://admin.apac.fortify.com/*"
   ],
   
-  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage"],
+  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms"],
   
   "background": {
     "service_worker": "js/background.js"

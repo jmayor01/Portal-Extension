@@ -1,5 +1,11 @@
 "use strict";
 
+// Portal credential inputs (ids match their chrome.storage keys).
+const CREDENTIAL_FIELDS = [
+  "amsemail", "amspass", "emeaemail", "emeapass",
+  "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
+];
+
 // ============================================================
 // GLOBAL TOAST NOTIFICATION
 // Available to every function in popup.js
@@ -232,25 +238,26 @@ document.addEventListener("DOMContentLoaded", function () {
     const storageKeys = [
       "fonstylepage",
       "username", "shift", "location", "email", "fullname",
-      "amsemail", "amspass", "emeaemail", "emeapass",
-      "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
       ...COLOR_FIELDS.flatMap((f) => [f.storageColor, f.storageHex]),
       ...CHECKBOX_FIELDS.map(([, storageKey]) => storageKey),
     ];
 
-    chrome.storage.local.get(storageKeys, (data) => {
-      // Portal credentials
-      document.getElementById("amsemail").value = data.amsemail || "";
-      document.getElementById("amspass").value = data.amspass || "";
-      document.getElementById("emeaemail").value = data.emeaemail || "";
-      document.getElementById("emeapass").value = data.emeapass || "";
-      document.getElementById("sgpemail").value = data.sgpemail || "";
-      document.getElementById("sgppass").value = data.sgppass || "";
-      document.getElementById("apacemail").value = data.apacemail || "";
-      document.getElementById("apacpass").value = data.apacpass || "";
-      document.getElementById("euemail").value = data.euemail || "";
-      document.getElementById("eupass").value = data.eupass || "";
+    // Portal credentials: passwords are stored encrypted, and only the
+    // background worker can decrypt them (see background.js).
+    chrome.runtime.sendMessage(
+      { action: "getCredentials", keys: CREDENTIAL_FIELDS },
+      (response) => {
+        if (chrome.runtime.lastError || !response?.values) {
+          console.error("Loading portal credentials failed:", chrome.runtime.lastError || response?.error);
+          return;
+        }
+        CREDENTIAL_FIELDS.forEach((id) => {
+          document.getElementById(id).value = response.values[id] || "";
+        });
+      },
+    );
 
+    chrome.storage.local.get(storageKeys, (data) => {
       // Font style
       document.getElementById("fontSelector").value =
         data.fonstylepage || DEFAULT_FONT_STACK;
@@ -355,20 +362,28 @@ document.addEventListener("DOMContentLoaded", function () {
       });
 
     // --- Portal credentials ---
+    // Saved through the background worker, which encrypts the passwords.
+    function saveCredentials(values, toastOptions) {
+      chrome.runtime.sendMessage({ action: "saveCredentials", values }, (response) => {
+        if (chrome.runtime.lastError || !response?.success) {
+          console.error("Saving portal credentials failed:", chrome.runtime.lastError || response?.error);
+          showToast(
+            "Unable to Save Credentials",
+            "We couldn't save your credentials. Please try again.",
+            "error",
+          );
+          return;
+        }
+        showToast(toastOptions.title, toastOptions.message, toastOptions.type || "success");
+      });
+    }
+
     document.getElementById("savecreds").addEventListener("click", () => {
-      const newValues = {
-        amsemail: document.getElementById("amsemail").value,
-        amspass: document.getElementById("amspass").value,
-        emeaemail: document.getElementById("emeaemail").value,
-        emeapass: document.getElementById("emeapass").value,
-        sgpemail: document.getElementById("sgpemail").value,
-        sgppass: document.getElementById("sgppass").value,
-        apacemail: document.getElementById("apacemail").value,
-        apacpass: document.getElementById("apacpass").value,
-        euemail: document.getElementById("euemail").value,
-        eupass: document.getElementById("eupass").value,
-      };
-      updateStorage(newValues, {
+      const newValues = {};
+      CREDENTIAL_FIELDS.forEach((id) => {
+        newValues[id] = document.getElementById(id).value;
+      });
+      saveCredentials(newValues, {
         title: "Portal Credential",
         message: "Portal credential saved successfully.",
       });
@@ -541,18 +556,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // --- Reset portal credentials ---
     document.getElementById("resetcreds").addEventListener("click", () => {
-      const fields = [
-        "amsemail", "amspass", "emeaemail", "emeapass",
-        "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
-      ];
-
       const defaultValues = {};
-      fields.forEach((id) => {
+      CREDENTIAL_FIELDS.forEach((id) => {
         document.getElementById(id).value = "";
         defaultValues[id] = "";
       });
 
-      updateStorage(defaultValues, {
+      saveCredentials(defaultValues, {
         title: "Reset Portal Credential",
         message: "Reset Portal Credential Successful",
         type: "info",
@@ -1078,6 +1088,13 @@ document.addEventListener("DOMContentLoaded", () => {
 // ============================================================
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Version shown in the header comes from manifest.json, so it only has
+  // to be bumped in one place.
+  const version = chrome.runtime.getManifest().version;
+  document.querySelectorAll(".ext-version").forEach((el) => {
+    el.textContent = version;
+  });
+
   document.getElementById("open-admin-panel")?.addEventListener("click", () => {
     chrome.runtime.sendMessage({ action: "openAdmin" });
   });

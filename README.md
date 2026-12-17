@@ -10,3 +10,7 @@ A Chrome extension for the Fortify on Demand APJ team that adds shortcuts, highl
 ## Access
 
 This extension only runs on machines an admin has registered. If you're not yet activated, see [USER_MANUAL.md](USER_MANUAL.md#getting-access) for how to request access.
+
+## Releasing an update
+
+Bump `"version"` in `Portal Extension 26.1/manifest.json` (for example `26.9.7` → `26.9.8`) in every release. It's the only place the version lives: the popup reads it from there. Browsers only treat a build as an update when this number goes up, which matters once the extension is installed from a store or through policy.

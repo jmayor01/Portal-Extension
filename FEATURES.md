@@ -57,7 +57,7 @@ A daily task tracker (Scan ID, Portal, Task Name, Status, Remarks):
 - Tasks are also captured automatically: visiting the Task Queue page logs any task showing a "Work Task" button into today's list (deduplicated).
 
 ### Portal Credentials
-Per-region login (Username/Password) for AMS, EMEA, SGP, APAC, and EU portals, used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons.
+Per-region login (Username/Password) for AMS, EMEA, SGP, APAC, and EU portals, used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons. Passwords are stored encrypted (AES-GCM, with a key that can't be read out of the browser), so they can't be read by simply opening the extension's storage. This protects against casual viewing, not against someone with full access to your computer and browser profile. If the browser's site data for the extension is cleared, saved passwords can't be decrypted and need to be entered again.
 
 ### Font Style
 Pick a font from a large preset list; applied site-wide on portal pages via the **Change Font Style** setting.
@@ -164,7 +164,7 @@ A site-wide **Change Font Style** and an **auto-refresh** timer (reloads the pag
 
 Runs continuously while the browser is open (not tied to any single tab):
 
-- **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**.
+- **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
 - **Auto-open setup on install** — the first time the extension is installed, if no license is active yet, it automatically opens the activation page.
 
 ---

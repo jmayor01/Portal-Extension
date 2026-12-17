@@ -1409,7 +1409,8 @@ td[contenteditable="true"]:focus {
 /* The two collapsible sections are presented as clear, labelled cards so they
    stand out from the action buttons above and are easy to find. */
 /* =========================================================
-   SECTION NAV BAR (sticky jump chips)
+   SECTION TABS (Tasks / Settings / Features / User)
+   One section is shown at a time; the bar looks like a tab strip.
    ========================================================= */
 
 .section-nav {
@@ -1418,76 +1419,105 @@ td[contenteditable="true"]:focus {
   z-index: 50;
 
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  gap: 0;
 
-  padding: 8px 14px;
+  padding: 0 10px;
 
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: saturate(180%) blur(8px);
-  -webkit-backdrop-filter: saturate(180%) blur(8px);
+  background: var(--surface-card);
   border-bottom: 1px solid var(--border);
-
-  overflow-x: auto;
-  scrollbar-width: none;
+  box-shadow: 0 1px 2px rgba(16, 40, 61, 0.04);
 }
-.section-nav::-webkit-scrollbar { display: none; }
 
 .nav-chip {
+  flex: 1 1 0;
+  width: auto;
+
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
 
-  flex: 0 0 auto;
-  width: auto;
-  padding: 7px 13px;
   margin: 0;
+  padding: 13px 8px 11px;
 
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 
   color: var(--ink-500);
-  background: var(--surface-sunken);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
 
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease,
-              border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease,
+              background 0.15s ease;
 }
 
 .nav-chip i {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
 }
 
 .nav-chip:hover {
   color: var(--accent);
-  border-color: var(--accent-soft-border);
-  background: var(--accent-soft);
+  background: var(--surface-sunken);
 }
 
 .nav-chip.is-active {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 1px 4px rgba(0, 115, 231, 0.3);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: transparent;
 }
 
 .nav-chip:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-/* Keep jump targets clear of the sticky nav when scrolled to */
-#nav-tasks,
-#toggleSettingsBtn,
-#toggleSettingsBtn2,
-#nav-user {
-  scroll-margin-top: 58px;
+/* Only the active tab's section is shown */
+.tab-panel {
+  display: none;
+}
+.tab-panel.is-active {
+  display: block;
+}
+
+/* Subtle auto-save confirmation (replaces Save buttons) */
+.save-cue {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 2000;
+
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  padding: 7px 13px;
+
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--success);
+  border-radius: 999px;
+  box-shadow: 0 6px 18px rgba(30, 142, 90, 0.4);
+
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.save-cue.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.save-cue i {
+  font-size: 12px;
 }
 
 .disclosure-group {
@@ -2071,24 +2101,21 @@ body.dark-mode .disclosure-group-label { color: #9aa8ba; }
 body.dark-mode .disclosure-chevron { color: #8fc0f0; }
 
 body.dark-mode .section-nav {
-  background: rgba(15, 23, 32, 0.92);
+  background: #121c26;
   border-bottom-color: #263543;
+  box-shadow: none;
 }
 body.dark-mode .nav-chip {
   color: #9aa8ba;
-  background: #152230;
-  border-color: #263543;
 }
 body.dark-mode .nav-chip:hover {
   color: #8fc0f0;
-  background: #1b2a39;
-  border-color: #345070;
+  background: #152230;
 }
 body.dark-mode .nav-chip.is-active {
-  color: #fff;
-  background: #2f81e4;
-  border-color: #2f81e4;
-  box-shadow: 0 1px 4px rgba(47, 129, 228, 0.4);
+  color: #8fc0f0;
+  border-bottom-color: #2f81e4;
+  background: transparent;
 }
 
 body.dark-mode .picker-row {

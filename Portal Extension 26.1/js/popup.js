@@ -164,7 +164,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Sanity-check that every element popup.js depends on actually
   // exists in the DOM (unchanged from the original diagnostic list).
   const elements = [
-    "noteCheckbox", "savecolorConfig", "resetcolorConfig",
+    "noteCheckbox", "resetcolorConfig",
     "usernameInput", "shiftInput", "fullnameInput", "emailInput",
     "locationInput", "colorCodedTaskCheckbox", "filterbyAssessment",
     "filterbyCheckbox", "blackoutCheckbox", "prioCheckbox", "testersCheckbox",
@@ -173,7 +173,7 @@ document.addEventListener("DOMContentLoaded", function () {
     "duplicateCheckbox", "highlightvulnCheckbox", "scrollbarv", "oosCheckbox",
     "alignCheckbox", "autoCheckbox", "reviewCheckbox", "portalCheckbox",
     "autologinCheckbox", "formauthCheckbox", "windowCheckbox",
-    "agentCheckbox", "machineCheckbox", "saveConfig", "savecreds",
+    "agentCheckbox", "machineCheckbox",
     "resetcreds", "disableConfig", "resetConfig", "resetfConfig",
     "enableConfig", "message", "amsemail", "amspass", "emeaemail",
     "emeapass", "sgpemail", "sgppass", "apacemail", "apacpass", "euemail",
@@ -440,160 +440,62 @@ document.addEventListener("DOMContentLoaded", function () {
       });
     }
 
-    // --- Advanced Settings toggle (color/font module) ---
-    document
-      .getElementById("toggleSettingsBtn")
-      .addEventListener("click", function () {
-        var settingsDiv = document.getElementById("moduleColorpick");
-        var btn = document.getElementById("toggleSettingsBtn");
+    // --- Font preview (previously wired inside the Settings disclosure) ---
+    (function wireFontPreview() {
+      var fontSel = document.getElementById("fontSelector");
+      var preview = document.getElementById("textPreview");
+      if (fontSel && preview) {
+        var applyFont = function () {
+          preview.style.fontFamily = fontSel.value;
+        };
+        fontSel.addEventListener("change", applyFont);
+        applyFont();
+      }
+    })();
 
-        if (settingsDiv.style.display === "none") {
-          settingsDiv.style.display = "block";
-          btn.classList.add("is-open");
-          btn.setAttribute("aria-expanded", "true");
-          document
-            .getElementById("fontSelector")
-            .addEventListener("change", function () {
-              document.getElementById("textPreview").style.fontFamily =
-                this.value;
-            });
-
-          // Apply default font on load
-          document.getElementById("textPreview").style.fontFamily =
-            document.getElementById("fontSelector").value;
-          btn.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } else {
-          settingsDiv.style.display = "none";
-          btn.classList.remove("is-open");
-          btn.setAttribute("aria-expanded", "false");
-        }
-      });
-
-    // --- Settings toggle (plugin checkboxes module) ---
-    document
-      .getElementById("toggleSettingsBtn2")
-      .addEventListener("click", function () {
-        var settingsDiv = document.getElementById("setupset");
-        var btn = document.getElementById("toggleSettingsBtn2");
-
-        if (settingsDiv.style.display === "none") {
-          settingsDiv.style.display = "block";
-          btn.classList.add("is-open");
-          btn.setAttribute("aria-expanded", "true");
-          document
-            .getElementById("fontSelector")
-            .addEventListener("change", function () {
-              document.getElementById("textPreview").style.fontFamily =
-                this.value;
-            });
-
-          // Apply default font on load
-          document.getElementById("textPreview").style.fontFamily =
-            document.getElementById("fontSelector").value;
-          btn.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        } else {
-          settingsDiv.style.display = "none";
-          btn.classList.remove("is-open");
-          btn.setAttribute("aria-expanded", "false");
-        }
-      });
-
-    // --- Section nav bar (sticky jump chips) ---
-    (function setupSectionNav() {
+    // --- Section tabs (Tasks / Settings / Features / User) ---
+    // The nav bar acts as a real tab strip: clicking a tab shows only
+    // that section and hides the others (no scrolling between them).
+    (function setupSectionTabs() {
       var nav = document.getElementById("sectionNav");
       if (!nav) return;
       var chips = Array.prototype.slice.call(
         nav.querySelectorAll(".nav-chip")
       );
+      var panels = Array.prototype.slice.call(
+        document.querySelectorAll(".tab-panel")
+      );
 
-      var sections = [
-        ["tasks", "nav-tasks"],
-        ["settings", "toggleSettingsBtn"],
-        ["features", "toggleSettingsBtn2"],
-        ["user", "nav-user"],
-      ];
-
-      function setActive(key) {
+      function activate(name) {
         chips.forEach(function (c) {
-          c.classList.toggle(
+          var on = c.getAttribute("data-panel") === name;
+          c.classList.toggle("is-active", on);
+          c.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach(function (panel) {
+          panel.classList.toggle(
             "is-active",
-            c.getAttribute("data-nav") === key
+            panel.getAttribute("data-panel") === name
           );
         });
-      }
-
-      // Expand a collapsible section by reusing its own toggle's open logic.
-      function expandIfNeeded(toggleId) {
-        var toggle = document.getElementById(toggleId);
-        if (!toggle) return;
-        var panelId = toggle.getAttribute("aria-controls");
-        var panel = panelId ? document.getElementById(panelId) : null;
-        if (panel && panel.style.display === "none") {
-          toggle.click();
-        }
+        // Start each section at the top when it opens.
+        if (window.scrollTo) window.scrollTo(0, 0);
       }
 
       chips.forEach(function (chip) {
         chip.addEventListener("click", function () {
-          var toggleId = chip.getAttribute("data-toggle");
-          if (toggleId) expandIfNeeded(toggleId);
-
-          var targetId = chip.getAttribute("data-target");
-          var target = targetId
-            ? document.getElementById(targetId)
-            : null;
-          if (target) {
-            // The clicked chip wins until the scroll settles, so the
-            // scrollspy below doesn't flip it mid-animation.
-            suppressSpyUntil = Date.now() + 1000;
-            // Let an expand settle before scrolling.
-            requestAnimationFrame(function () {
-              target.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-              });
-            });
-          }
-          setActive(chip.getAttribute("data-nav"));
+          activate(chip.getAttribute("data-panel"));
         });
       });
 
-      // Scrollspy: highlight the chip for the section currently on top.
-      var ticking = false;
-      var suppressSpyUntil = 0;
-      function updateActiveFromScroll() {
-        ticking = false;
-        // While a chip-triggered scroll is still animating, keep the
-        // chip the user picked highlighted instead of recomputing.
-        if (Date.now() < suppressSpyUntil) return;
-        var threshold = nav.getBoundingClientRect().bottom + 12;
-        var active = sections[0][0];
-        for (var i = 0; i < sections.length; i++) {
-          var el = document.getElementById(sections[i][1]);
-          if (!el) continue;
-          if (el.getBoundingClientRect().top <= threshold) {
-            active = sections[i][0];
-          }
-        }
-        setActive(active);
-      }
-      function onScroll() {
-        if (!ticking) {
-          ticking = true;
-          requestAnimationFrame(updateActiveFromScroll);
-        }
-      }
-      window.addEventListener("scroll", onScroll, { passive: true });
-      document.addEventListener("scroll", onScroll, {
-        passive: true,
-        capture: true,
-      });
-      updateActiveFromScroll();
+      // Open the first tab (Tasks) by default.
+      var first = chips[0] ? chips[0].getAttribute("data-panel") : "tasks";
+      activate(first);
     })();
 
     // --- Portal credentials ---
     // Saved through the background worker, which encrypts the passwords.
-    function saveCredentials(values, toastOptions) {
+    function saveCredentials(values, toastOptions, quiet) {
       chrome.runtime.sendMessage({ action: "saveCredentials", values }, (response) => {
         if (chrome.runtime.lastError || !response?.success) {
           console.error("Saving portal credentials failed:", chrome.runtime.lastError || response?.error);
@@ -604,46 +506,13 @@ document.addEventListener("DOMContentLoaded", function () {
           );
           return;
         }
-        showToast(toastOptions.title, toastOptions.message, toastOptions.type || "success");
+        if (quiet) {
+          showSaveCue();
+        } else {
+          showToast(toastOptions.title, toastOptions.message, toastOptions.type || "success");
+        }
       });
     }
-
-    document.getElementById("savecreds").addEventListener("click", () => {
-      const newValues = {};
-      CREDENTIAL_FIELDS.forEach((id) => {
-        newValues[id] = document.getElementById(id).value;
-      });
-      saveCredentials(newValues, {
-        title: "Portal Credential",
-        message: "Portal credential saved successfully.",
-      });
-    });
-
-    // --- Save Configuration (everything) ---
-    document.getElementById("saveConfig").addEventListener("click", () => {
-      taskColorOverrides = collectColorOverrides();
-
-      const checkboxValues = {};
-      CHECKBOX_FIELDS.forEach(([checkboxId, storageKey]) => {
-        checkboxValues[storageKey] = document.getElementById(checkboxId).checked;
-      });
-
-      const newValues = {
-        fonstylepage: document.getElementById("fontSelector").value,
-        username: document.getElementById("usernameInput").value,
-        shift: document.getElementById("shiftInput").value,
-        fullname: document.getElementById("fullnameInput").value,
-        email: document.getElementById("emailInput").value,
-        location: document.getElementById("locationInput").value,
-        taskColorOverrides,
-        ...checkboxValues,
-      };
-
-      updateStorage(newValues, {
-        title: "Save Configuration Success",
-        message: "Save Configuration.",
-      });
-    });
 
     function setAllCheckboxes(value) {
       CHECKBOX_FIELDS.forEach(([checkboxId]) => {
@@ -674,35 +543,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
       updateStorage(storageValues);
     });
-
-    // --- Save Font Style ---
-    document.getElementById("savefConfig").addEventListener("click", () => {
-      const newValues = {
-        fonstylepage: document.getElementById("fontSelector").value,
-      };
-      updateStorage(newValues, {
-        title: "Change font success",
-        message: "Font Style Updated",
-        type: "info",
-      });
-    });
-
-    // --- Save Task Colors ---
-    document
-      .getElementById("savecolorConfig")
-      .addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        taskColorOverrides = collectColorOverrides();
-        updateStorage(
-          { taskColorOverrides },
-          {
-            title: "Colors Saved",
-            message: "Your task colors have been saved successfully.",
-          },
-        );
-      });
 
     // ============================================================
     // COLOR PICKER RESET HANDLERS
@@ -827,6 +667,129 @@ document.addEventListener("DOMContentLoaded", function () {
         type: "success",
       });
     });
+
+    // ============================================================
+    // AUTO-SAVE
+    // Settings persist on change (toggles/colours/font) or on blur
+    // (text fields), so there are no Save buttons. A subtle "Saved"
+    // cue replaces the toasts, and portal reloads are coalesced.
+    // ============================================================
+
+    var _saveCueEl = document.getElementById("saveCue");
+    var _saveCueTimer = null;
+    function showSaveCue() {
+      if (!_saveCueEl) return;
+      _saveCueEl.classList.add("is-visible");
+      if (_saveCueTimer) clearTimeout(_saveCueTimer);
+      _saveCueTimer = setTimeout(function () {
+        _saveCueEl.classList.remove("is-visible");
+      }, 1400);
+    }
+
+    var _reloadTimer = null;
+    function schedulePortalReload() {
+      if (_reloadTimer) clearTimeout(_reloadTimer);
+      _reloadTimer = setTimeout(function () {
+        chrome.runtime.sendMessage({ command: "reloadPage" });
+      }, 1200);
+    }
+
+    function autoPersist(values, opts) {
+      chrome.storage.local.set(values, function () {
+        if (chrome.runtime.lastError) {
+          console.error("Auto-save failed:", chrome.runtime.lastError);
+          showToast(
+            "Unable to Save Settings",
+            "We couldn't save your change. Please try again.",
+            "error",
+          );
+          return;
+        }
+        showSaveCue();
+        if (opts && opts.reload) schedulePortalReload();
+      });
+    }
+
+    function autoDebounce(fn, wait) {
+      var t = null;
+      return function () {
+        var args = arguments;
+        var ctx = this;
+        if (t) clearTimeout(t);
+        t = setTimeout(function () {
+          fn.apply(ctx, args);
+        }, wait);
+      };
+    }
+
+    // Plugin feature toggles -> save + apply immediately on change.
+    CHECKBOX_FIELDS.forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (!el) return;
+      el.addEventListener("change", function () {
+        var v = {};
+        v[pair[1]] = el.checked;
+        autoPersist(v, { reload: true });
+      });
+    });
+
+    // Font style -> save on change.
+    (function () {
+      var fontSel = document.getElementById("fontSelector");
+      if (!fontSel) return;
+      fontSel.addEventListener("change", function () {
+        autoPersist({ fonstylepage: fontSel.value }, { reload: true });
+      });
+    })();
+
+    // Task colours -> save shortly after a swatch/hex change (incl. per-row reset).
+    (function () {
+      var rows = document.getElementById("colorPickerRows");
+      if (!rows) return;
+      var saveColors = autoDebounce(function () {
+        taskColorOverrides = collectColorOverrides();
+        autoPersist({ taskColorOverrides: taskColorOverrides }, { reload: true });
+      }, 400);
+      rows.addEventListener("input", saveColors);
+      rows.addEventListener("change", saveColors);
+    })();
+
+    // User details -> save when you click away from a field.
+    (function () {
+      var map = [
+        ["usernameInput", "username"],
+        ["shiftInput", "shift"],
+        ["fullnameInput", "fullname"],
+        ["emailInput", "email"],
+        ["locationInput", "location"],
+      ];
+      map.forEach(function (pair) {
+        var el = document.getElementById(pair[0]);
+        if (!el) return;
+        el.addEventListener("blur", function () {
+          var v = {};
+          v[pair[1]] = el.value;
+          autoPersist(v, { reload: true });
+        });
+      });
+    })();
+
+    // Portal credentials -> save (encrypted) when you click away from a field.
+    (function () {
+      function saveAllCreds() {
+        var vals = {};
+        CREDENTIAL_FIELDS.forEach(function (id) {
+          var el = document.getElementById(id);
+          vals[id] = el ? el.value : "";
+        });
+        saveCredentials(vals, null, true);
+      }
+      CREDENTIAL_FIELDS.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener("blur", saveAllCreds);
+      });
+    })();
   }
 });
 

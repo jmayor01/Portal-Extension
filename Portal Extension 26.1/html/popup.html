@@ -38,20 +38,24 @@
        SECTION NAV BAR (sticky jump chips)
        ===================================================== -->
 
-  <nav class="section-nav" id="sectionNav" aria-label="Section navigation">
-    <button class="nav-chip is-active" type="button" data-nav="tasks" data-target="nav-tasks">
+  <nav class="section-nav" id="sectionNav" role="tablist" aria-label="Section tabs">
+    <button class="nav-chip is-active" type="button" role="tab" aria-selected="true" data-panel="tasks">
       <i class="fa fa-clipboard" aria-hidden="true"></i><span>Tasks</span>
     </button>
-    <button class="nav-chip" type="button" data-nav="settings" data-target="toggleSettingsBtn" data-toggle="toggleSettingsBtn">
+    <button class="nav-chip" type="button" role="tab" aria-selected="false" data-panel="settings">
       <i class="fa fa-sliders" aria-hidden="true"></i><span>Settings</span>
     </button>
-    <button class="nav-chip" type="button" data-nav="features" data-target="toggleSettingsBtn2" data-toggle="toggleSettingsBtn2">
+    <button class="nav-chip" type="button" role="tab" aria-selected="false" data-panel="features">
       <i class="fa fa-th-large" aria-hidden="true"></i><span>Features</span>
     </button>
-    <button class="nav-chip" type="button" data-nav="user" data-target="nav-user">
+    <button class="nav-chip" type="button" role="tab" aria-selected="false" data-panel="user">
       <i class="fa fa-user" aria-hidden="true"></i><span>User</span>
     </button>
   </nav>
+
+  <div id="saveCue" class="save-cue" role="status" aria-live="polite">
+    <i class="fa fa-check-circle" aria-hidden="true"></i><span>Saved</span>
+  </div>
 
 
   <div class="container">
@@ -65,7 +69,7 @@
      TODAY'S TASKS
      =================================================== -->
 
-<div class="auto-task-log" id="nav-tasks">
+<div class="auto-task-log tab-panel is-active" id="nav-tasks" data-panel="tasks">
 
   <!-- Task Header -->
   <div class="task-header">
@@ -232,43 +236,14 @@
 
 </div>
 
-    <!-- ===================================================
-         ADVANCED SETTINGS BUTTON
-         =================================================== -->
-
-    <!-- ===================================================
-         DISCLOSURE CARDS: Advanced Settings & Features
-         =================================================== -->
-
-    <div class="disclosure-group">
-      <div class="disclosure-group-label">More options</div>
-
-      <button id="toggleSettingsBtn" class="disclosure" type="button" aria-expanded="false" aria-controls="moduleColorpick">
-        <span class="disclosure-icon"><i class="fa fa-sliders"></i></span>
-        <span class="disclosure-text">
-          <span class="disclosure-title">Advanced Settings</span>
-          <span class="disclosure-sub">Portal accounts, colors &amp; fonts</span>
-        </span>
-        <span class="disclosure-chevron"><i class="fa fa-chevron-down"></i></span>
-      </button>
-
-      <button id="toggleSettingsBtn2" class="disclosure" type="button" aria-expanded="false" aria-controls="setupset">
-        <span class="disclosure-icon"><i class="fa fa-th-large"></i></span>
-        <span class="disclosure-text">
-          <span class="disclosure-title">Features</span>
-          <span class="disclosure-sub">Turn plugin features on or off</span>
-        </span>
-        <span class="disclosure-chevron"><i class="fa fa-chevron-down"></i></span>
-      </button>
-    </div>
-    <div class="separator"></div>
+    <!-- Sections below are shown one at a time via the tab bar above. -->
 
 
     <!-- ===================================================
          COLOR PICKER / ADVANCED SETTINGS MODULE
          =================================================== -->
 
-    <div id="moduleColorpick" style="display: none;">
+    <div id="moduleColorpick" class="tab-panel" data-panel="settings">
 
       <!-- =================================================
            PORTAL ACCOUNTS
@@ -425,10 +400,6 @@
 
 
       <div class="button-container">
-
-        <button id="savecreds">
-          Save Credential
-        </button>
 
         <button id="resetcreds">
           Reset Credential
@@ -794,10 +765,6 @@
 
       <div class="button-container">
 
-        <button id="savefConfig">
-          Save Fontstyle Configuration
-        </button>
-
         <button id="resetfConfig">
           Reset Fontstyle color
         </button>
@@ -843,11 +810,6 @@
 
 <div class="button-container color-config-buttons">
 
-  <button id="savecolorConfig">
-    <i class="fa fa-save"></i>
-    <span>Save Color Configuration</span>
-  </button>
-
   <button id="resetcolorConfig">
     <i class="fa fa-refresh"></i>
     <span>Reset Default Colors</span>
@@ -856,10 +818,8 @@
 </div>
 
 </div>
-      <div class="separator"></div>
 
-    <!-- here -->
-<div id="setupset" style="display: none;">
+<div id="setupset" class="tab-panel" data-panel="features">
 
     <!-- ===================================================
          ADVANCED SETTINGS
@@ -1783,7 +1743,7 @@
          USER DETAILS
          =================================================== -->
 
-    <div class="separator"></div>
+    <div id="panel-user" class="tab-panel" data-panel="user">
 
     <div class="section-header" id="nav-user">
       User Details
@@ -1860,11 +1820,6 @@
     <div class="separator"></div>
 
      <div class="config-actions">
-    <button id="saveConfig" class="config-btn config-save">
-        <i class="fa fa-save"></i>
-        <span>Save Configuration</span>
-    </button>
-
     <button id="enableConfig" class="config-btn config-enable">
         <i class="fa fa-check-circle"></i>
         <span>Enable All Plugins</span>
@@ -1880,6 +1835,9 @@
         <span>Reset All</span>
     </button>
 </div>
+
+    </div>
+    <!-- /panel-user -->
 
 
 

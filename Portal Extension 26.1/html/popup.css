@@ -1406,41 +1406,125 @@ td[contenteditable="true"]:focus {
    SETTINGS TOGGLE BUTTONS
    ========================================================= */
 
+/* The two collapsible sections are presented as clear, labelled cards so they
+   stand out from the action buttons above and are easy to find. */
+.disclosure-group {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.disclosure-group-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  padding: 0 2px;
+}
+
 #toggleSettingsBtn,
 #toggleSettingsBtn2 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
 
-  min-height: 32px;
-  margin-top: 6px;
-  padding: 7px 13px;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 11px 14px;
 
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-lg);
 
   background: var(--surface-card) !important;
-  color: var(--accent) !important;
-
-  font-size: 11px;
-  font-weight: 600;
+  color: inherit !important;
   text-align: left;
+  cursor: pointer;
 
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-#toggleSettingsBtn::after,
-#toggleSettingsBtn2::after {
-  content: "\203A";
-  font-size: 18px;
-  line-height: 10px;
-  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(16, 40, 61, 0.05);
+  transition: background-color 0.15s ease, border-color 0.15s ease,
+    box-shadow 0.15s ease, transform 0.05s ease;
 }
 
 #toggleSettingsBtn:hover,
 #toggleSettingsBtn2:hover {
   background: var(--accent-soft) !important;
   border-color: var(--accent-soft-border);
+  border-left-color: var(--accent);
+  box-shadow: 0 2px 8px rgba(0, 115, 231, 0.14);
+}
+
+#toggleSettingsBtn:active,
+#toggleSettingsBtn2:active {
+  transform: translateY(1px);
+}
+
+#toggleSettingsBtn.is-open,
+#toggleSettingsBtn2.is-open {
+  background: var(--accent-soft) !important;
+  border-color: var(--accent-soft-border);
+}
+
+/* Replaced by the .disclosure-chevron span. */
+#toggleSettingsBtn::after,
+#toggleSettingsBtn2::after {
+  content: none;
+}
+
+.disclosure-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#toggleSettingsBtn.is-open .disclosure-icon,
+#toggleSettingsBtn2.is-open .disclosure-icon {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.disclosure-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.disclosure-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-900);
+  line-height: 1.2;
+}
+
+.disclosure-sub {
+  font-size: 11px;
+  color: var(--ink-500);
+  line-height: 1.2;
+}
+
+.disclosure-chevron {
+  flex: none;
+  color: var(--accent);
+  font-size: 13px;
+  transition: transform 0.18s ease;
+}
+
+#toggleSettingsBtn.is-open .disclosure-chevron,
+#toggleSettingsBtn2.is-open .disclosure-chevron {
+  transform: rotate(180deg);
 }
 
 
@@ -1884,9 +1968,25 @@ body.dark-mode select {
 body.dark-mode #toggleSettingsBtn,
 body.dark-mode #toggleSettingsBtn2 {
   background: #151f29 !important;
-  color: #6fa8dc !important;
+  color: #eaf0f7 !important;
   border-color: #2c4053 !important;
+  border-left-color: #6fa8dc !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
+body.dark-mode #toggleSettingsBtn:hover,
+body.dark-mode #toggleSettingsBtn2:hover,
+body.dark-mode #toggleSettingsBtn.is-open,
+body.dark-mode #toggleSettingsBtn2.is-open {
+  background: #1b2a39 !important;
+  border-color: #345070 !important;
+}
+body.dark-mode .disclosure-icon { background: #1f3346; color: #8fc0f0; }
+body.dark-mode #toggleSettingsBtn.is-open .disclosure-icon,
+body.dark-mode #toggleSettingsBtn2.is-open .disclosure-icon { background: #2f81e4; color: #fff; }
+body.dark-mode .disclosure-title { color: #eaf0f7; }
+body.dark-mode .disclosure-sub,
+body.dark-mode .disclosure-group-label { color: #9aa8ba; }
+body.dark-mode .disclosure-chevron { color: #8fc0f0; }
 
 body.dark-mode .picker-row {
   background: #101a24;

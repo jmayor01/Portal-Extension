@@ -449,7 +449,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (settingsDiv.style.display === "none") {
           settingsDiv.style.display = "block";
-          btn.textContent = "Hide Advanced Settings";
+          btn.classList.add("is-open");
+          btn.setAttribute("aria-expanded", "true");
           document
             .getElementById("fontSelector")
             .addEventListener("change", function () {
@@ -460,9 +461,11 @@ document.addEventListener("DOMContentLoaded", function () {
           // Apply default font on load
           document.getElementById("textPreview").style.fontFamily =
             document.getElementById("fontSelector").value;
+          btn.scrollIntoView({ behavior: "smooth", block: "nearest" });
         } else {
           settingsDiv.style.display = "none";
-          btn.textContent = "Show Advanced Settings";
+          btn.classList.remove("is-open");
+          btn.setAttribute("aria-expanded", "false");
         }
       });
 
@@ -475,7 +478,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (settingsDiv.style.display === "none") {
           settingsDiv.style.display = "block";
-          btn.textContent = "Hide Features";
+          btn.classList.add("is-open");
+          btn.setAttribute("aria-expanded", "true");
           document
             .getElementById("fontSelector")
             .addEventListener("change", function () {
@@ -486,9 +490,11 @@ document.addEventListener("DOMContentLoaded", function () {
           // Apply default font on load
           document.getElementById("textPreview").style.fontFamily =
             document.getElementById("fontSelector").value;
+          btn.scrollIntoView({ behavior: "smooth", block: "nearest" });
         } else {
           settingsDiv.style.display = "none";
-          btn.textContent = "Show Features";
+          btn.classList.remove("is-open");
+          btn.setAttribute("aria-expanded", "false");
         }
       });
 

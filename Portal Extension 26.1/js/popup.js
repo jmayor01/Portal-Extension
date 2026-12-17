@@ -174,8 +174,8 @@ document.addEventListener("DOMContentLoaded", function () {
     "alignCheckbox", "autoCheckbox", "reviewCheckbox", "portalCheckbox",
     "autologinCheckbox", "formauthCheckbox", "windowCheckbox",
     "agentCheckbox", "machineCheckbox",
-    "resetcreds", "disableConfig", "resetConfig", "resetfConfig",
-    "enableConfig", "message", "amsemail", "amspass", "emeaemail",
+    "disableConfig", "enableConfig",
+    "message", "amsemail", "amspass", "emeaemail",
     "emeapass", "sgpemail", "sgppass", "apacemail", "apacpass", "euemail",
     "eupass",
   ];
@@ -596,77 +596,6 @@ document.addEventListener("DOMContentLoaded", function () {
         );
       });
     }
-
-    // --- Reset portal credentials ---
-    document.getElementById("resetcreds").addEventListener("click", () => {
-      const defaultValues = {};
-      CREDENTIAL_FIELDS.forEach((id) => {
-        document.getElementById(id).value = "";
-        defaultValues[id] = "";
-      });
-
-      saveCredentials(defaultValues, {
-        title: "Reset Portal Credential",
-        message: "Reset Portal Credential Successful",
-        type: "info",
-      });
-    });
-
-    // --- Reset font style ---
-    document.getElementById("resetfConfig").addEventListener("click", () => {
-      document.getElementById("fontSelector").value = "";
-
-      updateStorage(
-        { fonstylepage: DEFAULT_FONT_STACK },
-        {
-          title: "Reset Font",
-          message: "Reset Font Successful",
-          type: "info",
-        },
-      );
-    });
-
-    // --- Reset everything ---
-    document.getElementById("resetConfig").addEventListener("click", () => {
-      document.getElementById("usernameInput").value = "";
-      document.getElementById("shiftInput").value = "";
-      document.getElementById("fullnameInput").value = "";
-      document.getElementById("emailInput").value = "";
-      document.getElementById("locationInput").value = "";
-
-      TASK_TYPES.forEach((task) => {
-        const defaultColor = task.default_color || "#cccccc";
-        const colorInput = document.getElementById(colorInputId(task.key));
-        const hexInput = document.getElementById(hexInputId(task.key));
-        if (colorInput) colorInput.value = defaultColor;
-        if (hexInput) hexInput.value = defaultColor.toUpperCase();
-      });
-      taskColorOverrides = {};
-
-      setAllCheckboxes(false);
-
-      const checkboxValues = {};
-      CHECKBOX_FIELDS.forEach(([, storageKey]) => {
-        checkboxValues[storageKey] = false;
-      });
-
-      const defaultValues = {
-        fonstylepage: DEFAULT_FONT_STACK,
-        username: "",
-        shift: "",
-        fullname: "",
-        email: "",
-        location: "",
-        taskColorOverrides: {},
-        ...checkboxValues,
-      };
-
-      updateStorage(defaultValues, {
-        title: "Reset Configuration Success",
-        message: "Reset Configuration.",
-        type: "success",
-      });
-    });
 
     // ============================================================
     // AUTO-SAVE

@@ -49,6 +49,59 @@ function changeFont() {
 // per-region credentials.
 // ============================================================
 
+// Writes a value into a form field the way a real keystroke would, so that
+// framework-bound login forms (React / Vue / Knockout / Angular, which the
+// Fortify portals use) actually register it. Assigning `.value` on its own
+// does not fire the input/change events those frameworks listen for, so the
+// page's model still thought the fields were empty and the submit did
+// nothing even though the boxes looked filled.
+function fillLoginField(field, value) {
+  field.focus();
+  const desc = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(field),
+    "value"
+  );
+  if (desc && typeof desc.set === "function") {
+    desc.set.call(field, value);
+  } else {
+    field.value = value;
+  }
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+  field.dispatchEvent(new Event("blur", { bubbles: true }));
+}
+
+// Submits the login however the page is wired: click the button when it is
+// enabled, otherwise ask the form to submit, and fall back to an Enter press.
+function submitLoginForm(loginBtn, passField) {
+  if (loginBtn && !loginBtn.disabled) {
+    loginBtn.click();
+    return;
+  }
+  const form = (passField && passField.form) || (loginBtn && loginBtn.form);
+  if (form) {
+    if (typeof form.requestSubmit === "function") {
+      form.requestSubmit(loginBtn || undefined);
+    } else {
+      form.submit();
+    }
+    return;
+  }
+  if (passField) {
+    ["keydown", "keypress", "keyup"].forEach((type) => {
+      passField.dispatchEvent(
+        new KeyboardEvent(type, {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          which: 13,
+          bubbles: true,
+        })
+      );
+    });
+  }
+}
+
 async function autoLogin() {
   const originMap = {
     "admin.ams.fortify.com": ["amsemail", "amspass"],
@@ -92,11 +145,13 @@ async function autoLogin() {
     const storedData = await getStoredData(credentials);
     if (!storedData[credentials[0]] || !storedData[credentials[1]]) return;
 
-    emailField.value = storedData[credentials[0]] || "";
-    passField.value = storedData[credentials[1]] || "";
+    fillLoginField(emailField, storedData[credentials[0]] || "");
+    fillLoginField(passField, storedData[credentials[1]] || "");
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    loginBtn.click();
+    // Let the page react to the input events (enable the button, clear
+    // validation) before submitting.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    submitLoginForm(loginBtn, passField);
   } catch (err) {
     console.error("Auto-login failed:", err);
   }

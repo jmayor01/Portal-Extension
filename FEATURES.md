@@ -161,7 +161,7 @@ A site-wide **Change Font Style** and an **auto-refresh** timer (reloads the pag
 
 Runs continuously while the browser is open (not tied to any single tab):
 
-- **Automatic updates** — a hidden Windows scheduled task (set up once with `updater\setup-auto-update.bat`) runs `git pull` every 30 minutes and records the result. The extension compares its files on disk with what it is running and reloads itself when they differ, but only when you're idle or no portal page is open; the popup shows the status, an **Update now** button that runs the update straight away (through a `portal-extension-update://` link that the setup script registers for the current user), and **Load it now** for an update that is waiting. Local edits or commits are never overwritten: the update is skipped instead.
+- **Update check** — the popup compares the version in the extension's files on disk with the version currently running. After someone runs `git pull` in the repo folder, it shows the pulled version and a **Reload** button that restarts the extension onto it (`chrome.runtime.reload`). No background process and nothing installed on the computer; each release bumps `version` in `manifest.json` so this notices it.
 - **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
 - **Auto-open setup on install** — the first time the extension is installed, if no license is active yet, it automatically opens the activation page.
 

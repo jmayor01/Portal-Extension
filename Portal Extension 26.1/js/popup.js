@@ -1103,21 +1103,12 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ============================================================
-// AUTOMATIC UPDATES
-// Shows what the auto-updater (updater\setup-auto-update.bat and
-// background.js) last did, and offers "Load it now" when a new version is
-// downloaded but waiting for you to be idle.
+// UPDATES
+// Updating is: run "git pull" in the repo folder, then reload the
+// extension. The popup shows the current version, and when a newer version
+// has been pulled (its files are on disk but not yet running) it offers a
+// Reload button. See UPDATE CHECK in background.js.
 // ============================================================
-
-const AUTO_UPDATE_STALE_MS = 2 * 60 * 60 * 1000; // the task runs every 30 min
-
-function formatWhen(time) {
-  const date = new Date(time);
-  const sameDay = date.toDateString() === new Date().toDateString();
-  return sameDay
-    ? `today at ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
-    : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-}
 
 function setUpUpdater() {
   const status = document.getElementById("updater-status");
@@ -1126,62 +1117,29 @@ function setUpUpdater() {
 
   const running = chrome.runtime.getManifest().version;
 
-  const lines = [];
-  const render = () => {
+  const render = (pendingUpdate) => {
     status.textContent = "";
-    lines.forEach(([text, color]) => {
-      const line = document.createElement("div");
-      line.textContent = text;
-      line.style.color = color;
-      status.appendChild(line);
-    });
-  };
-  const add = (text, color = "") => lines.push([text, color]);
-
-  const show = ({ autoUpdateStatus: s, pendingUpdate, lastAutoUpdate }) => {
-    lines.length = 0;
-
-    if (lastAutoUpdate?.to === running && Date.now() - lastAutoUpdate.at < 24 * 60 * 60 * 1000) {
-      add(`✅ Updated to ${running} ${formatWhen(lastAutoUpdate.at)}. Refresh open portal pages if they stopped working.`, "#198754");
-    }
-
-    if (!s) {
-      add(
-        "Automatic updates aren't set up on this computer. In your copy of the repository, open the updater folder and double-click setup-auto-update.bat.",
-        "#c0392b",
-      );
-    } else if (Date.now() - new Date(s.lastRun).getTime() > AUTO_UPDATE_STALE_MS) {
-      add(
-        `⚠️ Automatic updates haven't run since ${formatWhen(s.lastRun)}. Run updater\setup-auto-update.bat again.`,
-        "#b26a00",
-      );
-    } else if (s.result === "upToDate" || s.result === "updated") {
-      add(`Automatic updates are on. Last checked ${formatWhen(s.lastRun)}; you have version ${running}.`, "#6c757d");
-    } else {
-      add(`⚠️ The last update check failed: ${s.message || s.result}`, "#c0392b");
-    }
+    const line = document.createElement("div");
 
     if (pendingUpdate) {
-      add(`Version ${pendingUpdate.version} is downloaded. It loads by itself when you're away from the computer.`);
+      line.textContent = `Version ${pendingUpdate.version} is ready. Click Reload to finish updating.`;
+      line.style.color = "#198754";
       applyBtn.style.display = "inline-block";
     } else {
+      line.textContent = `Version ${running}. To update: run "git pull" in the extension folder, then reopen this.`;
+      line.style.color = "#6c757d";
       applyBtn.style.display = "none";
     }
-    render();
+    status.appendChild(line);
   };
 
-  const keys = ["autoUpdateStatus", "pendingUpdate", "lastAutoUpdate"];
-  chrome.storage.local.get(keys, show);
+  chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => render(pendingUpdate));
 
-  // Look at the files on disk again now, then show the fresh result.
-  chrome.runtime.sendMessage({ action: "checkForUpdates" }, () => {
+  // Re-check the files on disk now (catches a git pull done while the popup
+  // was closed), then show the fresh result.
+  chrome.runtime.sendMessage({ action: "checkForUpdates" }, (result) => {
     void chrome.runtime.lastError;
-    chrome.storage.local.get(keys, show);
-  });
-
-  // Downloads and installs the newest version straight away (html/update.html).
-  document.getElementById("updater-now")?.addEventListener("click", () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL("html/update.html") });
+    render(result?.hasNewFiles ? { version: result.version } : null);
   });
 
   applyBtn.addEventListener("click", () => {

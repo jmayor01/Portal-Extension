@@ -14,7 +14,7 @@
     "https://nrueycelhzcrwfrtkdfo.supabase.co/*"
   ],
   
-  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms", "idle"],
+  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms"],
   
   "background": {
     "service_worker": "js/background.js"

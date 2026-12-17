@@ -13,7 +13,8 @@ This extension only runs on machines an admin has registered. If you're not yet 
 
 ## Releasing an update
 
-Bump `"version"` in `Portal Extension 26.1/manifest.json` (for example `26.9.7` → `26.9.8`) in every release. It's the only place the version lives: the popup reads it from there. Browsers only treat a build as an update when this number goes up, which matters once the extension is installed from a store or through policy.
+Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for example `26.9.9` -> `26.9.10`). The popup compares the version on disk with the running version to tell users an update is waiting, so the number must go up each release. Users update by running `git pull` in their clone and clicking Reload in the popup; there is no updater to install.
+
 
 ## Fingerprint allowlist database
 

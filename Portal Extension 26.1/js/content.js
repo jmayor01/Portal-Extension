@@ -892,8 +892,9 @@ if (chrome.storage?.onChanged) {
 }
 
 // ============================================================
-// AFTER AN AUTOMATIC UPDATE
-// When the extension reloads itself (see background.js), scripts already
+// AFTER AN UPDATE RELOAD
+// When the extension is reloaded to finish an update (see background.js),
+  // scripts already
 // running in open portal pages are cut off from it and stop working. Tell
 // the user once, instead of leaving the page silently half-working.
 // ============================================================

@@ -191,24 +191,16 @@ migratePlaintextPasswords().catch((err) =>
 );
 
 // ============================================================================
-// AUTOMATIC UPDATES
-// The extension is loaded unpacked from a git clone. A Windows scheduled task
-// (updater\setup-auto-update.bat) runs git pull every 30 minutes and writes
-// update-status.json into this folder. An extension can't run git, but it
-// can read its own files from disk, so every 5 minutes (and on start-up) it
-// compares the manifest on disk, and the commit in update-status.json, with
-// what it is running. When they differ it reloads itself to load the new
-// files, but only when that can't interrupt work: when the computer has
-// been idle for 5 minutes or is locked, or when no portal page is open.
-// Otherwise the popup offers "Load it now".
-//
-// The commit it is running is kept in chrome.storage.session, which is
-// cleared exactly when the files are loaded again (extension reload or
-// browser restart), so the first read after that is the running commit.
+// UPDATE CHECK (no background scripts, nothing installed on the computer)
+// The extension is loaded unpacked from a git clone. When someone runs
+// "git pull" in that folder, the files on disk change but the browser keeps
+// running the old version until the extension is reloaded. An extension can
+// read its own files, so it compares the version in manifest.json ON DISK
+// with the version it is RUNNING. When they differ, a new version has been
+// pulled and is waiting; the popup shows it and a Reload button, and
+// reloading (chrome.runtime.reload, a browser action) loads the new files.
+// Each release must bump "version" in manifest.json for this to notice it.
 // ============================================================================
-
-const SELF_UPDATE_ALARM = "selfUpdateCheck";
-const IDLE_SECONDS = 300;
 
 async function readOwnJson(path) {
   try {
@@ -219,90 +211,28 @@ async function readOwnJson(path) {
   }
 }
 
-async function getRunningCommit(status) {
-  const { runningCommit } = await chrome.storage.session.get("runningCommit");
-  if (runningCommit !== undefined) return runningCommit;
-  const commit = status?.commit || null;
-  await chrome.storage.session.set({ runningCommit: commit });
-  return commit;
+async function checkForNewFiles() {
+  const manifest = await readOwnJson("manifest.json");
+  const runningVersion = chrome.runtime.getManifest().version;
+  const diskVersion = manifest?.version || runningVersion;
+  const hasNewFiles = diskVersion !== runningVersion;
+
+  await chrome.storage.local.set({
+    pendingUpdate: hasNewFiles ? { version: diskVersion } : null,
+  });
+  return { hasNewFiles, version: diskVersion };
 }
 
-async function portalTabsOpen() {
-  const matches = chrome.runtime.getManifest().content_scripts?.[0]?.matches || [];
-  if (!matches.length) return false;
-  const tabs = await chrome.tabs.query({ url: matches });
-  return tabs.length > 0;
-}
-
-function applyUpdateNow(newVersion) {
+function applyUpdate() {
+  // Record what we are updating to, then restart onto the new files.
   chrome.storage.local.set(
     {
-      lastAutoUpdate: {
-        from: chrome.runtime.getManifest().version,
-        to: newVersion,
-        at: Date.now(),
-      },
+      lastAppliedUpdate: { to: null, at: Date.now() },
       pendingUpdate: null,
     },
     () => chrome.runtime.reload(),
   );
 }
-
-let _selfUpdateCheckInFlight = null;
-
-function checkForNewFiles() {
-  if (_selfUpdateCheckInFlight) return _selfUpdateCheckInFlight;
-
-  _selfUpdateCheckInFlight = (async () => {
-    const [manifest, status] = await Promise.all([
-      readOwnJson("manifest.json"),
-      readOwnJson("update-status.json"),
-    ]);
-    const runningVersion = chrome.runtime.getManifest().version;
-    const runningCommit = await getRunningCommit(status);
-    const diskVersion = manifest?.version || runningVersion;
-
-    const hasNewFiles =
-      diskVersion !== runningVersion ||
-      Boolean(status?.commit && runningCommit && status.commit !== runningCommit);
-
-    await chrome.storage.local.set({
-      autoUpdateStatus: status,
-      pendingUpdate: hasNewFiles ? { version: diskVersion } : null,
-    });
-
-    if (hasNewFiles) {
-      const state = await chrome.idle.queryState(IDLE_SECONDS);
-      if (state !== "active" || !(await portalTabsOpen())) {
-        applyUpdateNow(diskVersion);
-      }
-    }
-    return { hasNewFiles, version: diskVersion, status };
-  })().finally(() => {
-    _selfUpdateCheckInFlight = null;
-  });
-
-  return _selfUpdateCheckInFlight;
-}
-
-function checkForNewFilesQuietly() {
-  checkForNewFiles().catch((err) => console.warn("Update check failed:", err.message));
-}
-
-chrome.idle.setDetectionInterval(IDLE_SECONDS);
-chrome.idle.onStateChanged.addListener((state) => {
-  if (state !== "active") checkForNewFilesQuietly();
-});
-
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === SELF_UPDATE_ALARM) checkForNewFilesQuietly();
-});
-
-chrome.alarms.get(SELF_UPDATE_ALARM, (existing) => {
-  if (!existing) chrome.alarms.create(SELF_UPDATE_ALARM, { periodInMinutes: 5 });
-});
-
-checkForNewFilesQuietly();
 
 // ============================================================================
 // FINGERPRINT ALLOWLIST SYNC
@@ -409,7 +339,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // ✅ Automatic updates — see AUTOMATIC UPDATES above
+  // ✅ Update check — see UPDATE CHECK above
   if (msg.action === "checkForUpdates") {
     checkForNewFiles()
       .then((result) => sendResponse({ ok: true, ...result }))
@@ -418,9 +348,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.action === "applyUpdateNow") {
-    chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => {
-      if (pendingUpdate) applyUpdateNow(pendingUpdate.version);
-    });
+    applyUpdate();
     return false;
   }
 

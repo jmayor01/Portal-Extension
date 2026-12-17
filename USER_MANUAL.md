@@ -19,30 +19,16 @@ The extension only works on machines an admin has registered. You don't need to 
 5. Select the `Portal Extension 26.1` folder.
 6. The extension icon should now appear in your toolbar. If nothing was activated yet, an **Activate License** tab opens automatically.
 
-### Turning On Automatic Updates
+### Keeping It Up to Date
 
-Do this once per computer, after installing the extension:
+When there's a new version, update in two steps:
 
-1. Make sure **Git for Windows** is installed (you already used git to clone the repository).
-2. In your copy of the repository, open the `updater` folder and double-click **`setup-auto-update.bat`**. It needs no admin rights. It should say "Automatic updates are on."
+1. In your copy of the repository, run `git pull` (in a terminal, or your git client).
+2. Open the extension popup. If a new version was pulled, it shows **"Version X is ready"** and a **🔄 Reload to finish update** button — click it. (You can also reload from `chrome://extensions` with the 🔄 icon on the extension's card.)
 
-That's all. From then on:
-- Every 30 minutes, a hidden Windows task downloads any new version from GitHub (`git pull`).
-- The extension notices and reloads itself onto the new version when you're away from the computer (idle for 5 minutes or locked), or straight away if no portal page is open, so it doesn't interrupt your work.
-- **To update right away**, click **⬇️ Update now** at the bottom of the popup. A page opens, downloads the newest version and reloads the extension onto it. The first time, your browser asks whether to open **Portal Extension Updater**: tick **Always allow** and click **Open**.
-- If an update was downloaded while you were working, the popup also shows **⬇️ Load it now**.
-- Portal pages that were open during an update show a small "Portal Extension was updated" notice: click **Refresh**.
+The bottom of the popup always shows your current version. There are no scripts to install and nothing runs in the background — just `git pull` when you want the latest version, then Reload.
 
-The bottom of the popup shows whether automatic updates are on and when they last ran.
-
-Automatic updates only work if:
-- you cloned the repository with git (not downloaded a ZIP);
-- you loaded the extension from the `Portal Extension 26.1` folder of that clone;
-- you haven't edited files in your copy. If you have, updates are skipped instead of overwriting your changes, and the popup says so.
-
-If you move the repository folder, run `setup-auto-update.bat` again from the new place. To turn automatic updates off, run `remove-auto-update.bat`.
-
-**Updating by hand** (if you can't use the updater): `git pull` the repository, then go to `chrome://extensions` and click the reload icon (🔄) on the extension's card. Pulling new code alone doesn't update the running extension.
+If a portal page was open when you reloaded, it shows a small "Portal Extension was updated — Refresh this page" notice: click **Refresh**.
 
 ### Switching to This Version
 

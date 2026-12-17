@@ -1104,47 +1104,89 @@ document.addEventListener("DOMContentLoaded", () => {
 
 // ============================================================
 // UPDATES
-// Updating is: run "git pull" in the repo folder, then reload the
-// extension. The popup shows the current version, and when a newer version
-// has been pulled (its files are on disk but not yet running) it offers a
-// Reload button. See UPDATE CHECK in background.js.
+// "Update now" runs git pull through the local updater (a visible window
+// appears; it needs updater\setup-update-button.bat run once). If the
+// updater isn't set up, you can still update by running "git pull" yourself
+// and clicking Reload. See askUpdater / UPDATE CHECK in background.js.
 // ============================================================
+
+const UPDATER_HELP = {
+  notInstalled:
+    "The updater isn't set up on this computer yet. In your copy of the repository, open the updater folder and double-click setup-update-button.bat, then fully close and reopen the browser. (You can also update by running \"git pull\" yourself and clicking Reload.)",
+  forbidden:
+    "The updater only works with the extension loaded from your clone. In the browser's extensions page, use Load unpacked on the \"Portal Extension 26.1\" folder, then try again.",
+  noGit: "Git isn't installed on this computer. Install Git for Windows, then try again.",
+  notClone: "Your copy was downloaded as a ZIP, so it can't update itself. Clone the repository with git instead.",
+  localChanges: "Some files in your copy were changed by hand, so the update was stopped to keep them. Ask your admin for help.",
+  diverged: "Your copy has its own commits that aren't on GitHub, so it can't update automatically. Ask your admin for help.",
+};
 
 function setUpUpdater() {
   const status = document.getElementById("updater-status");
+  const nowBtn = document.getElementById("updater-now");
   const applyBtn = document.getElementById("updater-apply");
   if (!status || !applyBtn) return;
 
   const running = chrome.runtime.getManifest().version;
 
-  const render = (pendingUpdate) => {
+  const show = (text, color = "#6c757d") => {
     status.textContent = "";
     const line = document.createElement("div");
-
-    if (pendingUpdate) {
-      line.textContent = `Version ${pendingUpdate.version} is ready. Click Reload to finish updating.`;
-      line.style.color = "#198754";
-      applyBtn.style.display = "inline-block";
-    } else {
-      line.textContent = `Version ${running}. To update: run "git pull" in the extension folder, then reopen this.`;
-      line.style.color = "#6c757d";
-      applyBtn.style.display = "none";
-    }
+    line.textContent = text;
+    line.style.color = color;
     status.appendChild(line);
   };
 
-  chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => render(pendingUpdate));
+  const showError = (result) =>
+    show(UPDATER_HELP[result?.code] || `Update failed: ${result?.error || "unknown error"}`, "#c0392b");
 
-  // Re-check the files on disk now (catches a git pull done while the popup
-  // was closed), then show the fresh result.
+  const send = (action) =>
+    new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action }, (result) => {
+        resolve(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : result);
+      });
+    });
+
+  const refresh = (pendingUpdate) => {
+    if (pendingUpdate) {
+      show(`Version ${pendingUpdate.version} is ready. Click Reload to finish updating.`, "#198754");
+      applyBtn.style.display = "inline-block";
+    } else {
+      show(`Version ${running}. Click "Update now" to get the latest version.`);
+      applyBtn.style.display = "none";
+    }
+  };
+
+  // Show whether a version was already pulled (so Reload can finish it).
+  chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => refresh(pendingUpdate));
   chrome.runtime.sendMessage({ action: "checkForUpdates" }, (result) => {
     void chrome.runtime.lastError;
-    render(result?.hasNewFiles ? { version: result.version } : null);
+    refresh(result?.hasNewFiles ? { version: result.version } : null);
+  });
+
+  // "Update now": run git pull via the local updater, then restart.
+  nowBtn?.addEventListener("click", async () => {
+    nowBtn.disabled = true;
+    applyBtn.style.display = "none";
+    show("Updating… a window may appear while it downloads.");
+
+    const result = await send("updateViaHelper");
+    if (!result?.ok) {
+      nowBtn.disabled = false;
+      showError(result);
+      return;
+    }
+    if (!result.updated) {
+      nowBtn.disabled = false;
+      show(`You're already on the latest version (${result.current}).`, "#198754");
+      return;
+    }
+    // The extension restarts in a moment, which closes this popup.
+    show(`Updated to ${result.current}. Restarting… Refresh any open portal pages.`, "#198754");
   });
 
   applyBtn.addEventListener("click", () => {
     applyBtn.disabled = true;
-    // The extension restarts in a moment, which closes this popup.
     chrome.runtime.sendMessage({ action: "applyUpdateNow" }, () => void chrome.runtime.lastError);
   });
 }

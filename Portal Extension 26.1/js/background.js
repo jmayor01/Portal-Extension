@@ -202,6 +202,33 @@ migratePlaintextPasswords().catch((err) =>
 // Each release must bump "version" in manifest.json for this to notice it.
 // ============================================================================
 
+const UPDATER_HOST = "com.apj.portal_extension_updater";
+
+// Ask the local updater (updater\portal-updater.ps1, registered once by
+// updater\setup-update-button.bat) to run git for us. A visible window
+// appears while it runs. Nothing runs unless the button is clicked.
+function askUpdater(command) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendNativeMessage(UPDATER_HOST, { command }, (response) => {
+        const message = chrome.runtime.lastError?.message || "";
+        if (message) {
+          const code = /not found/i.test(message)
+            ? "notInstalled"
+            : /forbidden/i.test(message)
+              ? "forbidden"
+              : "hostError";
+          resolve({ ok: false, code, error: message });
+          return;
+        }
+        resolve(response || { ok: false, code: "hostError", error: "No answer from the updater." });
+      });
+    } catch (err) {
+      resolve({ ok: false, code: "hostError", error: err.message });
+    }
+  });
+}
+
 async function readOwnJson(path) {
   try {
     const response = await fetch(chrome.runtime.getURL(path), { cache: "no-store" });
@@ -350,6 +377,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "applyUpdateNow") {
     applyUpdate();
     return false;
+  }
+
+  // ✅ "Update now" button: run git pull through the local updater, then
+  // restart onto the new files. See the UPDATE CHECK / askUpdater notes.
+  if (msg.action === "updateViaHelper") {
+    askUpdater("update").then((result) => {
+      sendResponse(result);
+      if (result.ok && result.updated) {
+        setTimeout(applyUpdate, 1200);
+      }
+    });
+    return true;
   }
 
   // ✅ Encrypted portal passwords — see PORTAL PASSWORD ENCRYPTION above

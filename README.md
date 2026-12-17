@@ -13,7 +13,7 @@ This extension only runs on machines an admin has registered. If you're not yet 
 
 ## Releasing an update
 
-Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for example `26.9.9` -> `26.9.10`). The popup compares the version on disk with the running version to tell users an update is waiting, so the number must go up each release. Users update by running `git pull` in their clone and clicking Reload in the popup; there is no updater to install.
+Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for example `26.9.9` -> `26.9.10`). The popup compares the version on disk with the running version to tell users an update is waiting, so the number must go up each release. Users update with the popup's **Update now** button (after running `updater/setup-update-button.bat` once), or by running `git pull` themselves and clicking Reload.
 
 
 ## Fingerprint allowlist database

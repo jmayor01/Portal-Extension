@@ -21,14 +21,17 @@ The extension only works on machines an admin has registered. You don't need to 
 
 ### Keeping It Up to Date
 
-When there's a new version, update in two steps:
+**One-time setup for the Update button** (do this once per computer):
 
-1. In your copy of the repository, run `git pull` (in a terminal, or your git client).
-2. Open the extension popup. If a new version was pulled, it shows **"Version X is ready"** and a **🔄 Reload to finish update** button — click it. (You can also reload from `chrome://extensions` with the 🔄 icon on the extension's card.)
+1. Make sure **Git for Windows** is installed (you already used git to clone the repository).
+2. In your copy of the repository, open the `updater` folder and double-click **`setup-update-button.bat`**. It needs no admin rights. It only registers the updater so the button can start it — it creates no scheduled task and nothing runs in the background.
+3. Fully close the browser and reopen it.
 
-The bottom of the popup always shows your current version. There are no scripts to install and nothing runs in the background — just `git pull` when you want the latest version, then Reload.
+**To update**, open the popup and click **⬇️ Update now** (at the bottom). A small window appears while it downloads the new version, then the extension reloads itself. Portal pages that were open show a "refresh this page" notice — click **Refresh**.
 
-If a portal page was open when you reloaded, it shows a small "Portal Extension was updated — Refresh this page" notice: click **Refresh**.
+The button only works if you cloned with git (not a ZIP), loaded the extension from the `Portal Extension 26.1` folder of that clone, and haven't edited files in your copy (edits stop the update instead of being overwritten).
+
+**If you can't use the button** (for example, your computer blocks the setup script): run `git pull` in the repository folder yourself, then click **🔄 Reload to finish update** in the popup, or the 🔄 icon on the extension's card in the browser's extensions page. To turn the button off, run `remove-update-button.bat`.
 
 ### Switching to This Version
 

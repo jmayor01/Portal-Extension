@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Updating Portal Extension</title>
+    <style>
+        body { font-family: Segoe UI, Roboto, sans-serif; background: #eef1f6; margin: 0; }
+        .box { max-width: 520px; margin: 80px auto; background: white; padding: 28px 32px;
+               border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { font-size: 20px; margin-top: 0; }
+        #step { font-size: 15px; line-height: 1.5; }
+        .hint { color: #6c757d; font-size: 13px; line-height: 1.5; }
+        button { padding: 8px 16px; background: #0d6efd; color: white; border: none;
+                 border-radius: 6px; cursor: pointer; font-size: 14px; margin-top: 12px; }
+        .error { color: #c0392b; }
+        .ok { color: #198754; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <h1>⬇️ Updating Portal Extension</h1>
+        <p id="step">Starting the updater…</p>
+        <p id="hint" class="hint">
+            If your browser asks to open <strong>Portal Extension Updater</strong>, click <strong>Open</strong>.
+            Tick <strong>Always allow</strong> so it doesn't ask next time.
+        </p>
+        <button id="retry" type="button" hidden>Try again</button>
+        <button id="close" type="button" hidden>Close</button>
+    </div>
+    <script src="../js/update.js"></script>
+</body>
+</html>

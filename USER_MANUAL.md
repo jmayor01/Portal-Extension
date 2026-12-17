@@ -29,7 +29,8 @@ Do this once per computer, after installing the extension:
 That's all. From then on:
 - Every 30 minutes, a hidden Windows task downloads any new version from GitHub (`git pull`).
 - The extension notices and reloads itself onto the new version when you're away from the computer (idle for 5 minutes or locked), or straight away if no portal page is open, so it doesn't interrupt your work.
-- If you don't want to wait, the popup shows **⬇️ Load it now** (at the bottom).
+- **To update right away**, click **⬇️ Update now** at the bottom of the popup. A page opens, downloads the newest version and reloads the extension onto it. The first time, your browser asks whether to open **Portal Extension Updater**: tick **Always allow** and click **Open**.
+- If an update was downloaded while you were working, the popup also shows **⬇️ Load it now**.
 - Portal pages that were open during an update show a small "Portal Extension was updated" notice: click **Refresh**.
 
 The bottom of the popup shows whether automatic updates are on and when they last ran.

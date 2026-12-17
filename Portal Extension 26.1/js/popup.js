@@ -1179,6 +1179,11 @@ function setUpUpdater() {
     chrome.storage.local.get(keys, show);
   });
 
+  // Downloads and installs the newest version straight away (html/update.html).
+  document.getElementById("updater-now")?.addEventListener("click", () => {
+    chrome.tabs.create({ url: chrome.runtime.getURL("html/update.html") });
+  });
+
   applyBtn.addEventListener("click", () => {
     applyBtn.disabled = true;
     // The extension restarts in a moment, which closes this popup.

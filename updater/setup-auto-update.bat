@@ -6,7 +6,8 @@ rem
 rem It creates a Windows scheduled task, "Portal Extension Auto Update", that
 rem runs auto-update.ps1 hidden every 30 minutes while you are logged in. That
 rem script pulls the newest version from GitHub, and the extension reloads
-rem itself to use it. Run remove-auto-update.bat to turn it off.
+rem itself to use it. It also lets the popup's "Update now" button start an
+rem update straight away. Run remove-auto-update.bat to turn it all off.
 rem
 rem If you move this folder, run this file again from the new place.
 rem ==========================================================================
@@ -32,9 +33,17 @@ if errorlevel 1 (
 )
 schtasks /Run /TN "%TASK%" >nul
 
+rem The popup's "Update now" button opens a portal-extension-update:// link,
+rem which runs the same hidden updater straight away. The link's text is
+rem ignored: it can only start this one fixed script.
+set "PROTO=HKCU\Software\Classes\portal-extension-update"
+reg add "%PROTO%" /ve /d "URL:Portal Extension Updater" /f >nul
+reg add "%PROTO%" /v "URL Protocol" /d "" /f >nul
+reg add "%PROTO%\shell\open\command" /ve /d "wscript.exe //B //Nologo \"%RUNNER%\"" /f >nul
+
 echo Automatic updates are on. The first check is running now; after that
 echo it checks every 30 minutes. The extension reloads itself when a new
-echo version arrives.
+echo version arrives. The popup's "Update now" button now works too.
 
 :done
 echo.

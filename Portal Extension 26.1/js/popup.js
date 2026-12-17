@@ -1103,107 +1103,85 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 // ============================================================
-// ONE-CLICK UPDATES
-// "Check for updates" asks the updater helper (see background.js) whether
-// GitHub has a newer version; "Update now" pulls it and the extension
-// restarts itself.
+// AUTOMATIC UPDATES
+// Shows what the auto-updater (updater\setup-auto-update.bat and
+// background.js) last did, and offers "Load it now" when a new version is
+// downloaded but waiting for you to be idle.
 // ============================================================
 
-const UPDATER_HELP = {
-  notInstalled:
-    "The updater isn't installed on this computer yet. In your copy of the repository, open the updater folder and double-click install.bat, then try again.",
-  forbidden:
-    "The updater only works with the extension loaded from your clone. In chrome://extensions, use Load unpacked on the \"Portal Extension 26.1\" folder, then try again.",
-  noGit: "Git isn't installed on this computer. Install Git for Windows, then try again.",
-  notClone:
-    "Your copy was downloaded as a ZIP, so it can't be updated. Clone the repository with git instead.",
-  localChanges:
-    "Some files in your copy were changed by hand, so the update was stopped to keep them. Ask your admin for help.",
-  diverged:
-    "Your copy has its own commits that aren't on GitHub, so it can't be updated automatically. Ask your admin for help.",
-};
+const AUTO_UPDATE_STALE_MS = 2 * 60 * 60 * 1000; // the task runs every 30 min
+
+function formatWhen(time) {
+  const date = new Date(time);
+  const sameDay = date.toDateString() === new Date().toDateString();
+  return sameDay
+    ? `today at ${date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
 
 function setUpUpdater() {
-  const checkBtn = document.getElementById("updater-check");
-  const updateBtn = document.getElementById("updater-update");
   const status = document.getElementById("updater-status");
-  if (!checkBtn || !updateBtn || !status) return;
+  const applyBtn = document.getElementById("updater-apply");
+  if (!status || !applyBtn) return;
 
-  const show = (text, color = "") => {
-    status.textContent = text;
-    status.style.color = color;
-  };
+  const running = chrome.runtime.getManifest().version;
 
-  const showError = (result) => {
-    show(UPDATER_HELP[result?.code] || `Update check failed: ${result?.error || "unknown error"}`, "#c0392b");
-  };
-
-  const send = (action) =>
-    new Promise((resolve) => {
-      chrome.runtime.sendMessage({ action }, (result) => {
-        if (chrome.runtime.lastError) {
-          resolve({ ok: false, error: chrome.runtime.lastError.message });
-          return;
-        }
-        resolve(result);
-      });
+  const lines = [];
+  const render = () => {
+    status.textContent = "";
+    lines.forEach(([text, color]) => {
+      const line = document.createElement("div");
+      line.textContent = text;
+      line.style.color = color;
+      status.appendChild(line);
     });
+  };
+  const add = (text, color = "") => lines.push([text, color]);
 
-  checkBtn.addEventListener("click", async () => {
-    checkBtn.disabled = true;
-    updateBtn.style.display = "none";
-    show("Checking for updates…");
+  const show = ({ autoUpdateStatus: s, pendingUpdate, lastAutoUpdate }) => {
+    lines.length = 0;
 
-    const result = await send("updaterCheck");
-    checkBtn.disabled = false;
-
-    if (!result?.ok) {
-      showError(result);
-      return;
-    }
-    if (result.behind === 0) {
-      show(`You're on the latest version (${result.current}).`, "#198754");
-      return;
-    }
-    if (result.dirty) {
-      showError({ code: "localChanges" });
-      return;
-    }
-    if (result.ahead > 0) {
-      showError({ code: "diverged" });
-      return;
+    if (lastAutoUpdate?.to === running && Date.now() - lastAutoUpdate.at < 24 * 60 * 60 * 1000) {
+      add(`✅ Updated to ${running} ${formatWhen(lastAutoUpdate.at)}. Refresh open portal pages if they stopped working.`, "#198754");
     }
 
-    const newVersion = result.latest && result.latest !== result.current;
-    show(
-      newVersion
-        ? `Version ${result.latest} is available (you have ${result.current}).`
-        : `An update is available (${result.behind} new change${result.behind === 1 ? "" : "s"}).`,
-    );
-    updateBtn.textContent = newVersion ? `⬇️ Update to ${result.latest}` : "⬇️ Update now";
-    updateBtn.style.display = "inline-block";
+    if (!s) {
+      add(
+        "Automatic updates aren't set up on this computer. In your copy of the repository, open the updater folder and double-click setup-auto-update.bat.",
+        "#c0392b",
+      );
+    } else if (Date.now() - new Date(s.lastRun).getTime() > AUTO_UPDATE_STALE_MS) {
+      add(
+        `⚠️ Automatic updates haven't run since ${formatWhen(s.lastRun)}. Run updater\setup-auto-update.bat again.`,
+        "#b26a00",
+      );
+    } else if (s.result === "upToDate" || s.result === "updated") {
+      add(`Automatic updates are on. Last checked ${formatWhen(s.lastRun)}; you have version ${running}.`, "#6c757d");
+    } else {
+      add(`⚠️ The last update check failed: ${s.message || s.result}`, "#c0392b");
+    }
+
+    if (pendingUpdate) {
+      add(`Version ${pendingUpdate.version} is downloaded. It loads by itself when you're away from the computer.`);
+      applyBtn.style.display = "inline-block";
+    } else {
+      applyBtn.style.display = "none";
+    }
+    render();
+  };
+
+  const keys = ["autoUpdateStatus", "pendingUpdate", "lastAutoUpdate"];
+  chrome.storage.local.get(keys, show);
+
+  // Look at the files on disk again now, then show the fresh result.
+  chrome.runtime.sendMessage({ action: "checkForUpdates" }, () => {
+    void chrome.runtime.lastError;
+    chrome.storage.local.get(keys, show);
   });
 
-  updateBtn.addEventListener("click", async () => {
-    updateBtn.disabled = true;
-    checkBtn.disabled = true;
-    show("Updating…");
-
-    const result = await send("updaterUpdate");
-
-    if (!result?.ok) {
-      updateBtn.disabled = false;
-      checkBtn.disabled = false;
-      showError(result);
-      return;
-    }
-    updateBtn.style.display = "none";
-    if (!result.updated) {
-      checkBtn.disabled = false;
-      show(`You're on the latest version (${result.current}).`, "#198754");
-      return;
-    }
-    // The extension restarts itself in a moment, which closes this popup.
-    show(`Updated to ${result.current}. Restarting… Refresh any open portal pages afterwards.`, "#198754");
+  applyBtn.addEventListener("click", () => {
+    applyBtn.disabled = true;
+    // The extension restarts in a moment, which closes this popup.
+    chrome.runtime.sendMessage({ action: "applyUpdateNow" }, () => void chrome.runtime.lastError);
   });
 }

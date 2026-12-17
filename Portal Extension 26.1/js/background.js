@@ -191,38 +191,118 @@ migratePlaintextPasswords().catch((err) =>
 );
 
 // ============================================================================
-// ONE-CLICK UPDATES
-// The extension is loaded unpacked from a git clone, and an extension can't
-// change its own files. A small helper installed once per computer
-// (updater\install.bat in the repository) does the git work. It is a
-// "native messaging host": the browser starts it for each message and only
-// lets this extension talk to it.
+// AUTOMATIC UPDATES
+// The extension is loaded unpacked from a git clone. A Windows scheduled task
+// (updater\setup-auto-update.bat) runs git pull every 30 minutes and writes
+// update-status.json into this folder. An extension can't run git, but it
+// can read its own files from disk, so every 5 minutes (and on start-up) it
+// compares the manifest on disk, and the commit in update-status.json, with
+// what it is running. When they differ it reloads itself to load the new
+// files, but only when that can't interrupt work: when the computer has
+// been idle for 5 minutes or is locked, or when no portal page is open.
+// Otherwise the popup offers "Load it now".
 //
-//   updaterCheck  -> helper runs git fetch and compares versions
-//   updaterUpdate -> helper runs git pull --ff-only, then this extension
-//                    restarts itself to load the new files
+// The commit it is running is kept in chrome.storage.session, which is
+// cleared exactly when the files are loaded again (extension reload or
+// browser restart), so the first read after that is the running commit.
 // ============================================================================
 
-const UPDATER_HOST = "com.apj.portal_extension_updater";
+const SELF_UPDATE_ALARM = "selfUpdateCheck";
+const IDLE_SECONDS = 300;
 
-function askUpdater(command) {
-  return new Promise((resolve) => {
-    chrome.runtime.sendNativeMessage(UPDATER_HOST, { command }, (response) => {
-      if (chrome.runtime.lastError) {
-        const message = chrome.runtime.lastError.message || "";
-        // "Specified native messaging host not found." / "...forbidden."
-        const code = /not found/i.test(message)
-          ? "notInstalled"
-          : /forbidden/i.test(message)
-            ? "forbidden"
-            : "hostError";
-        resolve({ ok: false, code, error: message });
-        return;
-      }
-      resolve(response || { ok: false, code: "hostError", error: "No answer from the updater." });
-    });
-  });
+async function readOwnJson(path) {
+  try {
+    const response = await fetch(chrome.runtime.getURL(path), { cache: "no-store" });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
 }
+
+async function getRunningCommit(status) {
+  const { runningCommit } = await chrome.storage.session.get("runningCommit");
+  if (runningCommit !== undefined) return runningCommit;
+  const commit = status?.commit || null;
+  await chrome.storage.session.set({ runningCommit: commit });
+  return commit;
+}
+
+async function portalTabsOpen() {
+  const matches = chrome.runtime.getManifest().content_scripts?.[0]?.matches || [];
+  if (!matches.length) return false;
+  const tabs = await chrome.tabs.query({ url: matches });
+  return tabs.length > 0;
+}
+
+function applyUpdateNow(newVersion) {
+  chrome.storage.local.set(
+    {
+      lastAutoUpdate: {
+        from: chrome.runtime.getManifest().version,
+        to: newVersion,
+        at: Date.now(),
+      },
+      pendingUpdate: null,
+    },
+    () => chrome.runtime.reload(),
+  );
+}
+
+let _selfUpdateCheckInFlight = null;
+
+function checkForNewFiles() {
+  if (_selfUpdateCheckInFlight) return _selfUpdateCheckInFlight;
+
+  _selfUpdateCheckInFlight = (async () => {
+    const [manifest, status] = await Promise.all([
+      readOwnJson("manifest.json"),
+      readOwnJson("update-status.json"),
+    ]);
+    const runningVersion = chrome.runtime.getManifest().version;
+    const runningCommit = await getRunningCommit(status);
+    const diskVersion = manifest?.version || runningVersion;
+
+    const hasNewFiles =
+      diskVersion !== runningVersion ||
+      Boolean(status?.commit && runningCommit && status.commit !== runningCommit);
+
+    await chrome.storage.local.set({
+      autoUpdateStatus: status,
+      pendingUpdate: hasNewFiles ? { version: diskVersion } : null,
+    });
+
+    if (hasNewFiles) {
+      const state = await chrome.idle.queryState(IDLE_SECONDS);
+      if (state !== "active" || !(await portalTabsOpen())) {
+        applyUpdateNow(diskVersion);
+      }
+    }
+    return { hasNewFiles, version: diskVersion, status };
+  })().finally(() => {
+    _selfUpdateCheckInFlight = null;
+  });
+
+  return _selfUpdateCheckInFlight;
+}
+
+function checkForNewFilesQuietly() {
+  checkForNewFiles().catch((err) => console.warn("Update check failed:", err.message));
+}
+
+chrome.idle.setDetectionInterval(IDLE_SECONDS);
+chrome.idle.onStateChanged.addListener((state) => {
+  if (state !== "active") checkForNewFilesQuietly();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === SELF_UPDATE_ALARM) checkForNewFilesQuietly();
+});
+
+chrome.alarms.get(SELF_UPDATE_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(SELF_UPDATE_ALARM, { periodInMinutes: 5 });
+});
+
+checkForNewFilesQuietly();
 
 // ============================================================================
 // FINGERPRINT ALLOWLIST SYNC
@@ -329,22 +409,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // ✅ One-click updates — see ONE-CLICK UPDATES above
-  if (msg.action === "updaterCheck") {
-    askUpdater("check").then(sendResponse);
+  // ✅ Automatic updates — see AUTOMATIC UPDATES above
+  if (msg.action === "checkForUpdates") {
+    checkForNewFiles()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 
-  if (msg.action === "updaterUpdate") {
-    askUpdater("update").then((result) => {
-      sendResponse(result);
-      // Restart on the new files. The short delay lets the popup show the
-      // result first; open portal pages need a refresh afterwards.
-      if (result.ok && result.updated) {
-        setTimeout(() => chrome.runtime.reload(), 1500);
-      }
+  if (msg.action === "applyUpdateNow") {
+    chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => {
+      if (pendingUpdate) applyUpdateNow(pendingUpdate.version);
     });
-    return true;
+    return false;
   }
 
   // ✅ Encrypted portal passwords — see PORTAL PASSWORD ENCRYPTION above

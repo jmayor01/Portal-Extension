@@ -1,1 +1,2 @@
 updater/*.bat text eol=crlf
+updater/*.vbs text eol=crlf

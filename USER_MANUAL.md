@@ -19,11 +19,37 @@ The extension only works on machines an admin has registered. You don't need to 
 5. Select the `Portal Extension 26.1` folder.
 6. The extension icon should now appear in your toolbar. If nothing was activated yet, an **Activate License** tab opens automatically.
 
-**Keeping it up to date:** since this extension isn't installed from the Chrome Web Store, updates come through git. Whenever you're told there's an update:
-1. `git pull` the repository.
-2. Go to `chrome://extensions` and click the reload icon (🔄) on the extension's card.
+### Setting Up One-Click Updates
 
-A reload is required — pulling new code alone doesn't update the running extension.
+Do this once per computer, after installing the extension:
+
+1. Make sure **Git for Windows** is installed (you already used git to clone the repository).
+2. In your copy of the repository, open the `updater` folder and double-click **`install.bat`**. It needs no admin rights; it only tells your browsers where the updater is.
+
+After that, updating takes two clicks:
+
+1. Open the extension popup and click **🔄 Check for updates** (at the bottom).
+2. If a new version is available, click **⬇️ Update to …**. The extension downloads it, restarts itself, and the popup closes.
+3. Refresh any portal pages you had open.
+
+The update button only works if:
+- you cloned the repository with git (not downloaded a ZIP);
+- you loaded the extension from the `Portal Extension 26.1` folder of that clone;
+- you haven't edited files in your copy. If you have, the update stops instead of overwriting your changes.
+
+If you moved the repository folder, run `install.bat` again from the new place. To remove the updater, run `uninstall.bat`.
+
+**Updating by hand** (if you can't use the updater): `git pull` the repository, then go to `chrome://extensions` and click the reload icon (🔄) on the extension's card. Pulling new code alone doesn't update the running extension.
+
+### Switching to the Version with the Update Button
+
+This version gives the extension a fixed ID, which the updater needs. Your browser treats it as a new extension once, so:
+
+1. In `chrome://extensions`, click **Remove** on the old Portal Extension.
+2. `git pull`, then **Load unpacked** the `Portal Extension 26.1` folder again.
+3. Activate your license again and send your new fingerprint to your admin, then re-enter your settings and portal credentials.
+
+This is a one-time step; later updates keep your settings.
 
 ---
 

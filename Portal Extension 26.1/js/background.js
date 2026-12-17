@@ -190,6 +190,40 @@ migratePlaintextPasswords().catch((err) =>
   console.warn("Password migration failed:", err.message),
 );
 
+// ============================================================================
+// ONE-CLICK UPDATES
+// The extension is loaded unpacked from a git clone, and an extension can't
+// change its own files. A small helper installed once per computer
+// (updater\install.bat in the repository) does the git work. It is a
+// "native messaging host": the browser starts it for each message and only
+// lets this extension talk to it.
+//
+//   updaterCheck  -> helper runs git fetch and compares versions
+//   updaterUpdate -> helper runs git pull --ff-only, then this extension
+//                    restarts itself to load the new files
+// ============================================================================
+
+const UPDATER_HOST = "com.apj.portal_extension_updater";
+
+function askUpdater(command) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendNativeMessage(UPDATER_HOST, { command }, (response) => {
+      if (chrome.runtime.lastError) {
+        const message = chrome.runtime.lastError.message || "";
+        // "Specified native messaging host not found." / "...forbidden."
+        const code = /not found/i.test(message)
+          ? "notInstalled"
+          : /forbidden/i.test(message)
+            ? "forbidden"
+            : "hostError";
+        resolve({ ok: false, code, error: message });
+        return;
+      }
+      resolve(response || { ok: false, code: "hostError", error: "No answer from the updater." });
+    });
+  });
+}
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -220,6 +254,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Stable per-installation device ID — see comment above getOrCreateDeviceId()
   if (msg.action === "getDeviceId") {
     getOrCreateDeviceId().then((deviceId) => sendResponse({ deviceId }));
+    return true;
+  }
+
+  // ✅ One-click updates — see ONE-CLICK UPDATES above
+  if (msg.action === "updaterCheck") {
+    askUpdater("check").then(sendResponse);
+    return true;
+  }
+
+  if (msg.action === "updaterUpdate") {
+    askUpdater("update").then((result) => {
+      sendResponse(result);
+      // Restart on the new files. The short delay lets the popup show the
+      // result first; open portal pages need a refresh afterwards.
+      if (result.ok && result.updated) {
+        setTimeout(() => chrome.runtime.reload(), 1500);
+      }
+    });
     return true;
   }
 

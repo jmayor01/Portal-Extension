@@ -1095,7 +1095,115 @@ document.addEventListener("DOMContentLoaded", () => {
     el.textContent = version;
   });
 
+  setUpUpdater();
+
   document.getElementById("open-admin-panel")?.addEventListener("click", () => {
     chrome.runtime.sendMessage({ action: "openAdmin" });
   });
 });
+
+// ============================================================
+// ONE-CLICK UPDATES
+// "Check for updates" asks the updater helper (see background.js) whether
+// GitHub has a newer version; "Update now" pulls it and the extension
+// restarts itself.
+// ============================================================
+
+const UPDATER_HELP = {
+  notInstalled:
+    "The updater isn't installed on this computer yet. In your copy of the repository, open the updater folder and double-click install.bat, then try again.",
+  forbidden:
+    "The updater only works with the extension loaded from your clone. In chrome://extensions, use Load unpacked on the \"Portal Extension 26.1\" folder, then try again.",
+  noGit: "Git isn't installed on this computer. Install Git for Windows, then try again.",
+  notClone:
+    "Your copy was downloaded as a ZIP, so it can't be updated. Clone the repository with git instead.",
+  localChanges:
+    "Some files in your copy were changed by hand, so the update was stopped to keep them. Ask your admin for help.",
+  diverged:
+    "Your copy has its own commits that aren't on GitHub, so it can't be updated automatically. Ask your admin for help.",
+};
+
+function setUpUpdater() {
+  const checkBtn = document.getElementById("updater-check");
+  const updateBtn = document.getElementById("updater-update");
+  const status = document.getElementById("updater-status");
+  if (!checkBtn || !updateBtn || !status) return;
+
+  const show = (text, color = "") => {
+    status.textContent = text;
+    status.style.color = color;
+  };
+
+  const showError = (result) => {
+    show(UPDATER_HELP[result?.code] || `Update check failed: ${result?.error || "unknown error"}`, "#c0392b");
+  };
+
+  const send = (action) =>
+    new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action }, (result) => {
+        if (chrome.runtime.lastError) {
+          resolve({ ok: false, error: chrome.runtime.lastError.message });
+          return;
+        }
+        resolve(result);
+      });
+    });
+
+  checkBtn.addEventListener("click", async () => {
+    checkBtn.disabled = true;
+    updateBtn.style.display = "none";
+    show("Checking for updates…");
+
+    const result = await send("updaterCheck");
+    checkBtn.disabled = false;
+
+    if (!result?.ok) {
+      showError(result);
+      return;
+    }
+    if (result.behind === 0) {
+      show(`You're on the latest version (${result.current}).`, "#198754");
+      return;
+    }
+    if (result.dirty) {
+      showError({ code: "localChanges" });
+      return;
+    }
+    if (result.ahead > 0) {
+      showError({ code: "diverged" });
+      return;
+    }
+
+    const newVersion = result.latest && result.latest !== result.current;
+    show(
+      newVersion
+        ? `Version ${result.latest} is available (you have ${result.current}).`
+        : `An update is available (${result.behind} new change${result.behind === 1 ? "" : "s"}).`,
+    );
+    updateBtn.textContent = newVersion ? `⬇️ Update to ${result.latest}` : "⬇️ Update now";
+    updateBtn.style.display = "inline-block";
+  });
+
+  updateBtn.addEventListener("click", async () => {
+    updateBtn.disabled = true;
+    checkBtn.disabled = true;
+    show("Updating…");
+
+    const result = await send("updaterUpdate");
+
+    if (!result?.ok) {
+      updateBtn.disabled = false;
+      checkBtn.disabled = false;
+      showError(result);
+      return;
+    }
+    updateBtn.style.display = "none";
+    if (!result.updated) {
+      checkBtn.disabled = false;
+      show(`You're on the latest version (${result.current}).`, "#198754");
+      return;
+    }
+    // The extension restarts itself in a moment, which closes this popup.
+    show(`Updated to ${result.current}. Restarting… Refresh any open portal pages afterwards.`, "#198754");
+  });
+}

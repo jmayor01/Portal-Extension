@@ -2498,6 +2498,35 @@
 
   </div>
 
+  <!-- One-click updates: needs updater\install.bat run once on this computer -->
+  <div id="updater-panel" style="margin-top: 10px;">
+    <button id="updater-check" type="button" style="
+      padding: 8px 16px;
+      background: #0d6efd;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    ">
+      🔄 Check for updates
+    </button>
+    <button id="updater-update" type="button" style="
+      display: none;
+      margin-left: 6px;
+      padding: 8px 16px;
+      background: #198754;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+    ">
+      ⬇️ Update now
+    </button>
+    <div id="updater-status" style="margin-top: 6px; font-size: 12px;"></div>
+  </div>
+
   <!-- Add this wherever appropriate in your popup -->
   <button id="open-admin-panel" style="
     margin-top: 10px;

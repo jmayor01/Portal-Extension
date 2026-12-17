@@ -164,6 +164,7 @@ A site-wide **Change Font Style** and an **auto-refresh** timer (reloads the pag
 
 Runs continuously while the browser is open (not tied to any single tab):
 
+- **One-click updates** — the popup's **🔄 Check for updates** button asks a small helper program (installed once with `updater\install.bat`) to compare your copy with GitHub; **⬇️ Update** runs `git pull` and restarts the extension. The helper only accepts these two commands, only runs git in its own clone, and only this extension can talk to it. Local edits or commits block the update rather than being overwritten.
 - **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
 - **Auto-open setup on install** — the first time the extension is installed, if no license is active yet, it automatically opens the activation page.
 

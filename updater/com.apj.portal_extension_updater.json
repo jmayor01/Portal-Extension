@@ -1,0 +1,7 @@
+{
+  "name": "com.apj.portal_extension_updater",
+  "description": "Updates Portal Extension from its git clone",
+  "path": "portal-updater.bat",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://pkbnclnalfjgedpdgfcddfbhdjlgafhe/"]
+}

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Portal Extension",
-  "version": "26.12.25",
+  "version": "26.12.26",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+T2qtAz8mFf8jy/QWw/O09LNYrXC9vxfjwd/grbhN58YGwq2+O48cOWx18FbWGerEM3jVbgwNCiXaHYiTJM4d+q7V00xAXCdJha5V/QP2vkOeqmXrUco5KrtGczKzDwC5C2//23nhl6mZz1gxD6SWjVY0YsdhndaJBsFNhzBkvudL7xXzLRuJVBpBDM42dHRUKaFj2e0PzGyv9SGRqb+fNJU7Y4HCqxc+NF02c5pF+v8E0Vfj1f87odSHvLlTbc6BdmOkHHeM/IT59vjLQqZMCBiGew19B618WftJ6G1DjamiF2S809C3lz/v6xpiW5BucIMFLLcfW3WltQ/Tq3pWQIDAQAB",
   "description": "This extension was created by APJ TEAM",
   

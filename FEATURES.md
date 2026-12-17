@@ -22,24 +22,21 @@ Shown automatically on first install, or whenever the extension isn't yet licens
 
 Re-opening `setup.html` on an already-activated machine re-validates the license (fingerprint still on the allowlist, license token still correct) rather than blindly trusting a cached flag — if access was later revoked, the activation form reappears instead of an "already activated" message.
 
-### Fingerprint Allowlist (`js/fingerprints.js`)
-The single source of truth for which machines are authorized, committed to this git repository. To register or revoke a device:
-1. Edit `DEFAULT_ALLOWED_FINGERPRINTS` in `js/fingerprints.js` (add or remove a hash).
-2. Commit and push.
-3. Everyone pulls the update and reloads the extension — their local copy auto-detects the list changed (a version hash derived from the list's own contents, so there's no manual version number to remember to bump) and re-syncs automatically.
+### Fingerprint Allowlist (online, in Supabase)
+The list of authorized machines lives in a Supabase database (table `allowed_fingerprints`; see `supabase/setup.sql`). Admins change it from the **Admin Panel** — no code edits, commits or pushes needed.
+- Every extension downloads the list when it starts and every 5 minutes, and keeps the last copy so it keeps working offline.
+- The activation page downloads the latest list before checking, so a new user can activate as soon as an admin has added them.
+- So adding a fingerprint reaches everyone within about 5 minutes, and removing one revokes access within about 5 minutes.
+- `js/fingerprints.js` is now only a fallback, used until the first successful download.
+- Anyone with the extension can read the list (the entries are hashes of random install IDs); only admins can change it. The database itself enforces this, not the extension.
 
 ### Enforcement
 Every real feature — every portal plugin in `content.js`, and the popup's controls — checks `LicenseGuard.isLicensed()` (in `js/auth.js`) before doing anything. An unlicensed or de-registered machine sees a "🔒 Extension Locked" banner on the portal instead of any plugin running, and the popup redirects to the activation page instead of showing its controls. This re-checks live, so revoking a fingerprint takes effect the next time the page or popup is opened (no need to wait for a full browser restart).
 
 ### Admin Panel (`admin.html`)
-A password-gated page (open via the **🔐 Admin Panel** button in the popup) for managing the fingerprint allowlist without editing code directly:
-- **Registered Fingerprints** — table of every allowed fingerprint, with add / remove controls.
-- **Sync from Source Code** — resets the local list back to what's hardcoded in `fingerprints.js` (useful after manually editing the source file).
-- **Export for Git Repository** — generates a ready-to-paste code snippet of the current list, for committing back into `fingerprints.js`.
-- **Admin Passwords** *(Super Admin only)* — manage who can log into this panel. Accounts have one of two roles:
-  - **Super Admin** — can log in and also see/manage this Admin Passwords panel (add or remove any account, including other super admins).
-  - **Admin** — can log in and manage fingerprints, but the Admin Passwords panel stays hidden.
-  There must always be at least one Super Admin; the panel won't let the last one be removed. New passwords work immediately on the device that added them; use **Generate Code Snippet** to export them into `js/admin.js` so they work everywhere after a commit/push.
+Open it with the **🔐 Admin Panel** button in the popup. Admins sign in with their own Supabase account (email + password):
+- **Registered Fingerprints** — every allowed fingerprint with an optional name and the date it was added, with add / remove controls. Changes are saved online straight away.
+- Only accounts listed in the database's `admins` table can sign in or make changes. Admins are added and removed in the Supabase dashboard (see the end of `supabase/setup.sql`), not from the extension.
 
 ---
 
@@ -57,7 +54,7 @@ A daily task tracker (Scan ID, Portal, Task Name, Status, Remarks):
 - Tasks are also captured automatically: visiting the Task Queue page logs any task showing a "Work Task" button into today's list (deduplicated).
 
 ### Portal Credentials
-Per-region login (Username/Password) for AMS, EMEA, SGP, APAC, and EU portals, used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons.
+Per-region login (Username/Password) for AMS, EMEA, SGP, APAC, and EU portals, used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons. Passwords are stored encrypted (AES-GCM, with a key that can't be read out of the browser), so they can't be read by simply opening the extension's storage. This protects against casual viewing, not against someone with full access to your computer and browser profile. If the browser's site data for the extension is cleared, saved passwords can't be decrypted and need to be entered again.
 
 ### Font Style
 Pick a font from a large preset list; applied site-wide on portal pages via the **Change Font Style** setting.
@@ -164,7 +161,8 @@ A site-wide **Change Font Style** and an **auto-refresh** timer (reloads the pag
 
 Runs continuously while the browser is open (not tied to any single tab):
 
-- **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**.
+- **Update button** — the popup's **Update now** button updates the extension through a native-messaging helper (`updater/portal-updater.ps1`, registered once by `updater/setup-update-button.bat`). The helper runs `git pull` in the clone — a window is shown, nothing runs in the background — and the extension then reloads onto the new files. It only runs when the button is clicked, and only this extension may start it. If the helper isn't set up, the popup still offers a manual `git pull` + **Reload** path. Local edits or commits stop the update instead of being overwritten.
+- **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
 - **Auto-open setup on install** — the first time the extension is installed, if no license is active yet, it automatically opens the activation page.
 
 ---

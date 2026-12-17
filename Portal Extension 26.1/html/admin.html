@@ -10,87 +10,45 @@
     <div class="admin-container">
         <h1>🔐 Admin Dashboard</h1>
 
-        <!-- Login Section -->
+        <!-- Login Section: Supabase account of an admin (see supabase/setup.sql) -->
         <div id="login-section" class="card">
             <h3>Admin Login</h3>
             <form id="admin-login-form">
-                <input type="password" id="admin-pass" placeholder="Enter Admin Password" required autocomplete="off">
-                <button type="submit">Login</button>
+                <input type="email" id="admin-email" placeholder="Admin email" required autocomplete="username">
+                <input type="password" id="admin-pass" placeholder="Password" required autocomplete="current-password">
+                <button type="submit" id="login-btn">Login</button>
             </form>
             <p id="login-error" class="error"></p>
         </div>
 
         <!-- Management Section (Hidden until login) -->
         <div id="management-section" class="card hidden">
-            
-            <!-- ✅ NEW: Sync from Source Code Section -->
-            <div class="sync-box">
-                <h4>⚠️ Sync from Source Code</h4>
-                <p class="help-text">
-                    If you manually edited the fingerprint list in <code>js/auth.js</code> and <code>js/background.js</code>, 
-                    click this button to update the runtime database.
-                </p>
-                <button id="sync-source-btn" class="warning-btn">🔄 Sync from Source Code</button>
-                <p id="sync-msg" class="success"></p>
-            </div>
-
-            <!-- ✅ NEW: Admin Password Management — super admin only -->
-            <div id="admin-passwords-panel" class="sync-box hidden">
-                <h4>🔑 Admin Passwords (Super Admin only)</h4>
-                <p class="help-text">
-                    Anyone who knows any password in this list can log into this Admin Panel,
-                    but only a Super Admin password can see this panel. You can add as many
-                    Super Admins or regular Admins as you need below, then click
-                    "Generate Code Snippet" and paste it into <code>js/admin.js</code>,
-                    commit, and push so it works on every device.
-                </p>
-
-                <div class="add-box">
-                    <input type="password" id="new-admin-pass" placeholder="Enter new admin password...">
-                    <select id="new-admin-pass-role">
-                        <option value="admin">Admin</option>
-                        <option value="super">Super Admin</option>
-                    </select>
-                    <button id="add-admin-pass-btn">➕ Add Admin Password</button>
-                </div>
-                <p id="admin-pass-msg" class="success"></p>
-
-                <div class="table-container">
-                    <table id="admin-pass-table">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Password Hash (SHA-256)</th>
-                                <th>Role</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="admin-pass-list">
-                            <!-- Populated by JS -->
-                        </tbody>
-                    </table>
-                </div>
-
-                <button id="sync-admin-pass-btn" class="warning-btn">🔄 Sync from Source Code</button>
-                <button id="export-admin-pass-btn" class="secondary-btn">📋 Generate Code Snippet</button>
-                <textarea id="admin-pass-export-output" readonly placeholder="Click 'Generate Code Snippet' to export..."></textarea>
-                <button id="copy-admin-pass-export-btn" class="hidden">📋 Copy to Clipboard</button>
-            </div>
+            <p class="help-text">
+                Signed in as <strong id="admin-email-label"></strong>.
+                Changes are saved online and reach every user's extension within about 5 minutes
+                (immediately for someone who is activating).
+            </p>
 
             <h3>📋 Registered Fingerprints</h3>
-            
             <div class="add-box">
                 <input type="text" id="new-fingerprint" placeholder="Paste new SHA-256 fingerprint here..." maxlength="64">
+                <input type="text" id="new-label" placeholder="Name (optional)" maxlength="200">
                 <button id="add-btn">➕ Add Fingerprint</button>
             </div>
             <p id="action-msg" class="success"></p>
 
+            <div class="list-meta">
+                <span id="list-count"></span>
+                <button id="refresh-btn" class="secondary-btn" type="button">🔄 Refresh</button>
+            </div>
             <div class="table-container">
                 <table id="fingerprint-table">
                     <thead>
                         <tr>
                             <th>#</th>
                             <th>Fingerprint Hash</th>
+                            <th>Name</th>
+                            <th>Added</th>
                             <th>Action</th>
                         </tr>
                     </thead>
@@ -100,22 +58,11 @@
                 </table>
             </div>
 
-            <!-- Export Section -->
-            <div class="export-box">
-                <h4>📤 Export for Git Repository</h4>
-                <p class="help-text">
-                    Click "Generate Code Snippet" to export the current fingerprint list as JavaScript code.
-                    Copy and paste it into <code>js/auth.js</code> AND <code>js/background.js</code>.
-                </p>
-                <button id="export-btn" class="secondary-btn">📋 Generate Code Snippet</button>
-                <textarea id="export-output" readonly placeholder="Click 'Generate Code Snippet' to export..."></textarea>
-                <button id="copy-export-btn" class="hidden">📋 Copy to Clipboard</button>
-            </div>
-
             <button id="logout-btn" class="secondary-btn">🔒 Lock / Logout</button>
         </div>
     </div>
 
+    <script src="../js/supabase-config.js"></script>
     <script src="../js/admin.js"></script>
 </body>
 </html>

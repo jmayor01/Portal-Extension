@@ -19,11 +19,29 @@ The extension only works on machines an admin has registered. You don't need to 
 5. Select the `Portal Extension 26.1` folder.
 6. The extension icon should now appear in your toolbar. If nothing was activated yet, an **Activate License** tab opens automatically.
 
-**Keeping it up to date:** since this extension isn't installed from the Chrome Web Store, updates come through git. Whenever you're told there's an update:
-1. `git pull` the repository.
-2. Go to `chrome://extensions` and click the reload icon (🔄) on the extension's card.
+### Keeping It Up to Date
 
-A reload is required — pulling new code alone doesn't update the running extension.
+**One-time setup for the Update button** (do this once per computer):
+
+1. Make sure **Git for Windows** is installed (you already used git to clone the repository).
+2. In your copy of the repository, open the `updater` folder and double-click **`setup-update-button.bat`**. It needs no admin rights. It only registers the updater so the button can start it — it creates no scheduled task and nothing runs in the background.
+3. Fully close the browser and reopen it.
+
+**To update**, open the popup and click **⬇️ Update now** (at the bottom). A small window appears while it downloads the new version, then the extension reloads itself. Portal pages that were open show a "refresh this page" notice — click **Refresh**.
+
+The button only works if you cloned with git (not a ZIP), loaded the extension from the `Portal Extension 26.1` folder of that clone, and haven't edited files in your copy (edits stop the update instead of being overwritten).
+
+**If you can't use the button** (for example, your computer blocks the setup script): run `git pull` in the repository folder yourself, then click **🔄 Reload to finish update** in the popup, or the 🔄 icon on the extension's card in the browser's extensions page. To turn the button off, run `remove-update-button.bat`.
+
+### Switching to This Version
+
+This version gives the extension a fixed ID. Your browser treats it as a new extension once, so:
+
+1. In `chrome://extensions`, click **Remove** on the old Portal Extension.
+2. `git pull`, then **Load unpacked** the `Portal Extension 26.1` folder again.
+3. Activate your license again and send your new fingerprint to your admin, then re-enter your settings and portal credentials.
+
+This is a one-time step; later updates keep your settings.
 
 ---
 
@@ -100,4 +118,9 @@ If something isn't working as expected, or you need your fingerprint registered:
 
 ## For Team Leads: the Admin Panel
 
-If you've been given admin access, open the **🔐 Admin Panel** button at the bottom of the popup to manage the fingerprint allowlist and (if you're a Super Admin) other admin passwords. See [FEATURES.md](FEATURES.md#1-security--licensing-system) for the full walkthrough of what the panel can do and how changes get distributed to everyone via git.
+If you've been given admin access, open the **🔐 Admin Panel** button at the bottom of the popup and sign in with your admin email and password.
+
+- **To give someone access:** paste the fingerprint they emailed you, optionally type their name, and click **Add Fingerprint**. They can activate right away; everyone else's extension picks up the change within about 5 minutes.
+- **To revoke access:** click **Remove** next to their fingerprint. They lose access within about 5 minutes.
+
+Changes are saved online, so there's nothing to commit or push. Admin accounts are created by whoever manages the Supabase project (see `supabase/setup.sql`).

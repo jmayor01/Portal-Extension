@@ -1,5 +1,11 @@
 "use strict";
 
+// Portal credential inputs (ids match their chrome.storage keys).
+const CREDENTIAL_FIELDS = [
+  "amsemail", "amspass", "emeaemail", "emeapass",
+  "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
+];
+
 // ============================================================
 // GLOBAL TOAST NOTIFICATION
 // Available to every function in popup.js
@@ -232,25 +238,26 @@ document.addEventListener("DOMContentLoaded", function () {
     const storageKeys = [
       "fonstylepage",
       "username", "shift", "location", "email", "fullname",
-      "amsemail", "amspass", "emeaemail", "emeapass",
-      "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
       ...COLOR_FIELDS.flatMap((f) => [f.storageColor, f.storageHex]),
       ...CHECKBOX_FIELDS.map(([, storageKey]) => storageKey),
     ];
 
-    chrome.storage.local.get(storageKeys, (data) => {
-      // Portal credentials
-      document.getElementById("amsemail").value = data.amsemail || "";
-      document.getElementById("amspass").value = data.amspass || "";
-      document.getElementById("emeaemail").value = data.emeaemail || "";
-      document.getElementById("emeapass").value = data.emeapass || "";
-      document.getElementById("sgpemail").value = data.sgpemail || "";
-      document.getElementById("sgppass").value = data.sgppass || "";
-      document.getElementById("apacemail").value = data.apacemail || "";
-      document.getElementById("apacpass").value = data.apacpass || "";
-      document.getElementById("euemail").value = data.euemail || "";
-      document.getElementById("eupass").value = data.eupass || "";
+    // Portal credentials: passwords are stored encrypted, and only the
+    // background worker can decrypt them (see background.js).
+    chrome.runtime.sendMessage(
+      { action: "getCredentials", keys: CREDENTIAL_FIELDS },
+      (response) => {
+        if (chrome.runtime.lastError || !response?.values) {
+          console.error("Loading portal credentials failed:", chrome.runtime.lastError || response?.error);
+          return;
+        }
+        CREDENTIAL_FIELDS.forEach((id) => {
+          document.getElementById(id).value = response.values[id] || "";
+        });
+      },
+    );
 
+    chrome.storage.local.get(storageKeys, (data) => {
       // Font style
       document.getElementById("fontSelector").value =
         data.fonstylepage || DEFAULT_FONT_STACK;
@@ -355,20 +362,28 @@ document.addEventListener("DOMContentLoaded", function () {
       });
 
     // --- Portal credentials ---
+    // Saved through the background worker, which encrypts the passwords.
+    function saveCredentials(values, toastOptions) {
+      chrome.runtime.sendMessage({ action: "saveCredentials", values }, (response) => {
+        if (chrome.runtime.lastError || !response?.success) {
+          console.error("Saving portal credentials failed:", chrome.runtime.lastError || response?.error);
+          showToast(
+            "Unable to Save Credentials",
+            "We couldn't save your credentials. Please try again.",
+            "error",
+          );
+          return;
+        }
+        showToast(toastOptions.title, toastOptions.message, toastOptions.type || "success");
+      });
+    }
+
     document.getElementById("savecreds").addEventListener("click", () => {
-      const newValues = {
-        amsemail: document.getElementById("amsemail").value,
-        amspass: document.getElementById("amspass").value,
-        emeaemail: document.getElementById("emeaemail").value,
-        emeapass: document.getElementById("emeapass").value,
-        sgpemail: document.getElementById("sgpemail").value,
-        sgppass: document.getElementById("sgppass").value,
-        apacemail: document.getElementById("apacemail").value,
-        apacpass: document.getElementById("apacpass").value,
-        euemail: document.getElementById("euemail").value,
-        eupass: document.getElementById("eupass").value,
-      };
-      updateStorage(newValues, {
+      const newValues = {};
+      CREDENTIAL_FIELDS.forEach((id) => {
+        newValues[id] = document.getElementById(id).value;
+      });
+      saveCredentials(newValues, {
         title: "Portal Credential",
         message: "Portal credential saved successfully.",
       });
@@ -541,18 +556,13 @@ document.addEventListener("DOMContentLoaded", function () {
 
     // --- Reset portal credentials ---
     document.getElementById("resetcreds").addEventListener("click", () => {
-      const fields = [
-        "amsemail", "amspass", "emeaemail", "emeapass",
-        "sgpemail", "sgppass", "apacemail", "apacpass", "euemail", "eupass",
-      ];
-
       const defaultValues = {};
-      fields.forEach((id) => {
+      CREDENTIAL_FIELDS.forEach((id) => {
         document.getElementById(id).value = "";
         defaultValues[id] = "";
       });
 
-      updateStorage(defaultValues, {
+      saveCredentials(defaultValues, {
         title: "Reset Portal Credential",
         message: "Reset Portal Credential Successful",
         type: "info",
@@ -1078,7 +1088,105 @@ document.addEventListener("DOMContentLoaded", () => {
 // ============================================================
 
 document.addEventListener("DOMContentLoaded", () => {
+  // Version shown in the header comes from manifest.json, so it only has
+  // to be bumped in one place.
+  const version = chrome.runtime.getManifest().version;
+  document.querySelectorAll(".ext-version").forEach((el) => {
+    el.textContent = version;
+  });
+
+  setUpUpdater();
+
   document.getElementById("open-admin-panel")?.addEventListener("click", () => {
     chrome.runtime.sendMessage({ action: "openAdmin" });
   });
 });
+
+// ============================================================
+// UPDATES
+// "Update now" runs git pull through the local updater (a visible window
+// appears; it needs updater\setup-update-button.bat run once). If the
+// updater isn't set up, you can still update by running "git pull" yourself
+// and clicking Reload. See askUpdater / UPDATE CHECK in background.js.
+// ============================================================
+
+const UPDATER_HELP = {
+  notInstalled:
+    "The updater isn't set up on this computer yet. In your copy of the repository, open the updater folder and double-click setup-update-button.bat, then fully close and reopen the browser. (You can also update by running \"git pull\" yourself and clicking Reload.)",
+  forbidden:
+    "The updater only works with the extension loaded from your clone. In the browser's extensions page, use Load unpacked on the \"Portal Extension 26.1\" folder, then try again.",
+  noGit: "Git isn't installed on this computer. Install Git for Windows, then try again.",
+  notClone: "Your copy was downloaded as a ZIP, so it can't update itself. Clone the repository with git instead.",
+  localChanges: "Some files in your copy were changed by hand, so the update was stopped to keep them. Ask your admin for help.",
+  diverged: "Your copy has its own commits that aren't on GitHub, so it can't update automatically. Ask your admin for help.",
+};
+
+function setUpUpdater() {
+  const status = document.getElementById("updater-status");
+  const nowBtn = document.getElementById("updater-now");
+  const applyBtn = document.getElementById("updater-apply");
+  if (!status || !applyBtn) return;
+
+  const running = chrome.runtime.getManifest().version;
+
+  const show = (text, color = "#6c757d") => {
+    status.textContent = "";
+    const line = document.createElement("div");
+    line.textContent = text;
+    line.style.color = color;
+    status.appendChild(line);
+  };
+
+  const showError = (result) =>
+    show(UPDATER_HELP[result?.code] || `Update failed: ${result?.error || "unknown error"}`, "#c0392b");
+
+  const send = (action) =>
+    new Promise((resolve) => {
+      chrome.runtime.sendMessage({ action }, (result) => {
+        resolve(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : result);
+      });
+    });
+
+  const refresh = (pendingUpdate) => {
+    if (pendingUpdate) {
+      show(`Version ${pendingUpdate.version} is ready. Click Reload to finish updating.`, "#198754");
+      applyBtn.style.display = "inline-block";
+    } else {
+      show(`Version ${running}. Click "Update now" to get the latest version.`);
+      applyBtn.style.display = "none";
+    }
+  };
+
+  // Show whether a version was already pulled (so Reload can finish it).
+  chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => refresh(pendingUpdate));
+  chrome.runtime.sendMessage({ action: "checkForUpdates" }, (result) => {
+    void chrome.runtime.lastError;
+    refresh(result?.hasNewFiles ? { version: result.version } : null);
+  });
+
+  // "Update now": run git pull via the local updater, then restart.
+  nowBtn?.addEventListener("click", async () => {
+    nowBtn.disabled = true;
+    applyBtn.style.display = "none";
+    show("Updating… a window may appear while it downloads.");
+
+    const result = await send("updateViaHelper");
+    if (!result?.ok) {
+      nowBtn.disabled = false;
+      showError(result);
+      return;
+    }
+    if (!result.updated) {
+      nowBtn.disabled = false;
+      show(`You're already on the latest version (${result.current}).`, "#198754");
+      return;
+    }
+    // The extension restarts in a moment, which closes this popup.
+    show(`Updated to ${result.current}. Restarting… Refresh any open portal pages.`, "#198754");
+  });
+
+  applyBtn.addEventListener("click", () => {
+    applyBtn.disabled = true;
+    chrome.runtime.sendMessage({ action: "applyUpdateNow" }, () => void chrome.runtime.lastError);
+  });
+}

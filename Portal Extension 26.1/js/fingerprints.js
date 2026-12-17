@@ -1,6 +1,8 @@
 // ============================================================================
-// fingerprints.js - SINGLE SOURCE OF TRUTH
-// ✅ EDIT THIS FILE ONLY when adding/removing fingerprints
+// fingerprints.js - OFFLINE FALLBACK
+// The real allowlist is online, in Supabase, and admins change it from the
+// Admin Panel (see background.js, FINGERPRINT ALLOWLIST SYNC). This list is
+// only used until an extension has downloaded the online one once.
 // ============================================================================
 
 // ⚠️ MIGRATION NOTICE: every entry below was computed from the OLD

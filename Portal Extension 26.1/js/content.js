@@ -76,14 +76,21 @@ async function autoLogin() {
     return;
   }
 
-  // Create a Promise wrapper for chrome.storage.local.get
+  // Passwords are stored encrypted; the background worker decrypts them.
   const getStoredData = (keys) =>
-    new Promise((resolve) => {
-      chrome.storage.local.get(keys, resolve);
+    new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage({ action: "getCredentials", keys }, (response) => {
+        if (chrome.runtime.lastError || !response?.values) {
+          reject(new Error(chrome.runtime.lastError?.message || response?.error || "No credentials"));
+          return;
+        }
+        resolve(response.values);
+      });
     });
 
   try {
     const storedData = await getStoredData(credentials);
+    if (!storedData[credentials[0]] || !storedData[credentials[1]]) return;
 
     emailField.value = storedData[credentials[0]] || "";
     passField.value = storedData[credentials[1]] || "";
@@ -883,3 +890,37 @@ if (chrome.storage?.onChanged) {
     }
   });
 }
+
+// ============================================================
+// AFTER AN UPDATE RELOAD
+// When the extension is reloaded to finish an update (see background.js),
+  // scripts already
+// running in open portal pages are cut off from it and stop working. Tell
+// the user once, instead of leaving the page silently half-working.
+// ============================================================
+
+(function watchForExtensionReload() {
+  const timer = setInterval(() => {
+    if (chrome.runtime?.id) return;
+    clearInterval(timer);
+    if (document.getElementById("__portal-ext-updated__")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "__portal-ext-updated__";
+    bar.style.cssText = `
+      position: fixed; bottom: 16px; right: 16px; z-index: 999999;
+      background: #198754; color: white; padding: 10px 14px;
+      border-radius: 8px; font: 14px sans-serif;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+    `;
+    bar.textContent = "Portal Extension was updated. Refresh this page to keep using it. ";
+
+    const btn = document.createElement("button");
+    btn.textContent = "Refresh";
+    btn.style.cssText = "margin-left: 8px; padding: 4px 10px; cursor: pointer;";
+    btn.addEventListener("click", () => location.reload());
+    bar.appendChild(btn);
+
+    document.body.appendChild(bar);
+  }, 10000);
+})();

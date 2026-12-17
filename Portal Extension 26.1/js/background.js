@@ -3,7 +3,7 @@
 // ============================================================================
 
 // ✅ Load shared fingerprints
-importScripts("fingerprints.js");
+importScripts("fingerprints.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -44,6 +44,287 @@ function getOrCreateDeviceId() {
   return _deviceIdPromise;
 }
 
+// ============================================================================
+// PORTAL PASSWORD ENCRYPTION
+// Portal passwords (used by AutoLogin) used to sit in chrome.storage.local
+// as plain text, readable by anyone who opened the extension's DevTools and
+// ran chrome.storage.local.get(). They are now stored AES-GCM encrypted.
+// The key is a non-extractable CryptoKey kept in this extension's
+// IndexedDB: code can use it to decrypt, but its bytes can't be read out
+// or copied into storage. This stops casual viewing and copying of the
+// storage; it does not stop someone with full access to this computer and
+// browser profile.
+//
+// Only this background worker touches the key. The popup and content
+// scripts ask for passwords with the "getCredentials" / "saveCredentials"
+// messages. Values written before this change (plain text) are still
+// readable and are encrypted the next time the worker starts.
+// ============================================================================
+
+const ENCRYPTED_PREFIX = "enc:v1:";
+const PASSWORD_KEYS = ["amspass", "emeapass", "sgppass", "apacpass", "eupass"];
+
+function openKeyDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("portal-extension-keys", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbRequest(db, mode, run) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("keys", mode);
+    const req = run(tx.objectStore("keys"));
+    tx.oncomplete = () => resolve(req.result);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+let _credentialKeyPromise = null;
+
+function getCredentialKey() {
+  if (_credentialKeyPromise) return _credentialKeyPromise;
+
+  _credentialKeyPromise = (async () => {
+    const db = await openKeyDb();
+    try {
+      let key = await idbRequest(db, "readonly", (store) => store.get("credentials"));
+      if (!key) {
+        key = await crypto.subtle.generateKey(
+          { name: "AES-GCM", length: 256 },
+          false, // non-extractable
+          ["encrypt", "decrypt"],
+        );
+        await idbRequest(db, "readwrite", (store) => store.put(key, "credentials"));
+      }
+      return key;
+    } finally {
+      db.close();
+    }
+  })();
+
+  // Don't cache a failure forever; let the next call try again.
+  _credentialKeyPromise.catch(() => {
+    _credentialKeyPromise = null;
+  });
+
+  return _credentialKeyPromise;
+}
+
+function bytesToBase64(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+function base64ToBytes(b64) {
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+async function encryptSecret(plain) {
+  if (!plain) return "";
+  const key = await getCredentialKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(plain),
+  );
+  return `${ENCRYPTED_PREFIX}${bytesToBase64(iv)}:${bytesToBase64(cipher)}`;
+}
+
+async function decryptSecret(stored) {
+  if (!stored) return "";
+  if (!stored.startsWith(ENCRYPTED_PREFIX)) return stored; // legacy plain text
+
+  try {
+    const [ivB64, cipherB64] = stored.slice(ENCRYPTED_PREFIX.length).split(":");
+    const key = await getCredentialKey();
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: base64ToBytes(ivB64) },
+      key,
+      base64ToBytes(cipherB64),
+    );
+    return new TextDecoder().decode(plain);
+  } catch (err) {
+    // Key missing or data damaged (e.g. site data was cleared): the user
+    // has to enter the password again.
+    console.warn("Could not decrypt a saved portal password:", err.message);
+    return "";
+  }
+}
+
+async function readCredentials(keys) {
+  const data = await chrome.storage.local.get(keys);
+  const values = {};
+  for (const key of keys) {
+    values[key] = PASSWORD_KEYS.includes(key)
+      ? await decryptSecret(data[key])
+      : data[key] || "";
+  }
+  return values;
+}
+
+async function saveCredentials(values) {
+  const toStore = {};
+  for (const [key, value] of Object.entries(values)) {
+    toStore[key] = PASSWORD_KEYS.includes(key) ? await encryptSecret(value) : value;
+  }
+  await chrome.storage.local.set(toStore);
+}
+
+// Encrypt any password still stored as plain text by an older version.
+async function migratePlaintextPasswords() {
+  const data = await chrome.storage.local.get(PASSWORD_KEYS);
+  const updates = {};
+  for (const key of PASSWORD_KEYS) {
+    const value = data[key];
+    if (value && !value.startsWith(ENCRYPTED_PREFIX)) {
+      updates[key] = await encryptSecret(value);
+    }
+  }
+  if (Object.keys(updates).length) await chrome.storage.local.set(updates);
+}
+
+migratePlaintextPasswords().catch((err) =>
+  console.warn("Password migration failed:", err.message),
+);
+
+// ============================================================================
+// UPDATE CHECK (no background scripts, nothing installed on the computer)
+// The extension is loaded unpacked from a git clone. When someone runs
+// "git pull" in that folder, the files on disk change but the browser keeps
+// running the old version until the extension is reloaded. An extension can
+// read its own files, so it compares the version in manifest.json ON DISK
+// with the version it is RUNNING. When they differ, a new version has been
+// pulled and is waiting; the popup shows it and a Reload button, and
+// reloading (chrome.runtime.reload, a browser action) loads the new files.
+// Each release must bump "version" in manifest.json for this to notice it.
+// ============================================================================
+
+const UPDATER_HOST = "com.apj.portal_extension_updater";
+
+// Ask the local updater (updater\portal-updater.ps1, registered once by
+// updater\setup-update-button.bat) to run git for us. A visible window
+// appears while it runs. Nothing runs unless the button is clicked.
+function askUpdater(command) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendNativeMessage(UPDATER_HOST, { command }, (response) => {
+        const message = chrome.runtime.lastError?.message || "";
+        if (message) {
+          const code = /not found/i.test(message)
+            ? "notInstalled"
+            : /forbidden/i.test(message)
+              ? "forbidden"
+              : "hostError";
+          resolve({ ok: false, code, error: message });
+          return;
+        }
+        resolve(response || { ok: false, code: "hostError", error: "No answer from the updater." });
+      });
+    } catch (err) {
+      resolve({ ok: false, code: "hostError", error: err.message });
+    }
+  });
+}
+
+async function readOwnJson(path) {
+  try {
+    const response = await fetch(chrome.runtime.getURL(path), { cache: "no-store" });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function checkForNewFiles() {
+  const manifest = await readOwnJson("manifest.json");
+  const runningVersion = chrome.runtime.getManifest().version;
+  const diskVersion = manifest?.version || runningVersion;
+  const hasNewFiles = diskVersion !== runningVersion;
+
+  await chrome.storage.local.set({
+    pendingUpdate: hasNewFiles ? { version: diskVersion } : null,
+  });
+  return { hasNewFiles, version: diskVersion };
+}
+
+function applyUpdate() {
+  // Record what we are updating to, then restart onto the new files.
+  chrome.storage.local.set(
+    {
+      lastAppliedUpdate: { to: null, at: Date.now() },
+      pendingUpdate: null,
+    },
+    () => chrome.runtime.reload(),
+  );
+}
+
+// ============================================================================
+// FINGERPRINT ALLOWLIST SYNC
+// The allowlist lives in Supabase (table allowed_fingerprints, see
+// supabase/setup.sql). Admins change it from the Admin Panel; every
+// extension downloads it on start-up and every 5 minutes, and keeps the last
+// good copy in chrome.storage.local (allowedFingerprints, with
+// fpListSource = "server"), so it keeps working offline. Until the first
+// successful download, the bundled list in fingerprints.js is used.
+//
+// An empty answer is ignored rather than stored: a misconfigured database
+// returns [] for "not allowed to read", and storing that would lock everyone
+// out.
+// ============================================================================
+
+const FINGERPRINT_SYNC_ALARM = "fingerprintSync";
+let _fingerprintSyncInFlight = null;
+
+function syncFingerprintsFromServer() {
+  if (_fingerprintSyncInFlight) return _fingerprintSyncInFlight;
+
+  _fingerprintSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/allowed_fingerprints?select=fingerprint`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows.map((r) => r?.fingerprint).filter((fp) => /^[0-9a-f]{64}$/.test(fp || ""))
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned an empty list; keeping the current one.");
+    }
+
+    await chrome.storage.local.set({
+      allowedFingerprints: list,
+      fpListSource: "server",
+      fpListSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _fingerprintSyncInFlight = null;
+  });
+
+  return _fingerprintSyncInFlight;
+}
+
+function syncFingerprintsQuietly() {
+  syncFingerprintsFromServer().catch((err) =>
+    console.warn("Fingerprint list sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === FINGERPRINT_SYNC_ALARM) syncFingerprintsQuietly();
+});
+
+chrome.alarms.get(FINGERPRINT_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(FINGERPRINT_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncFingerprintsQuietly();
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -77,7 +358,53 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // ... keep your existing logic
+  // ✅ Download the allowlist now (setup page, Admin Panel after a change)
+  if (msg.action === "syncFingerprints") {
+    syncFingerprintsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Update check — see UPDATE CHECK above
+  if (msg.action === "checkForUpdates") {
+    checkForNewFiles()
+      .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.action === "applyUpdateNow") {
+    applyUpdate();
+    return false;
+  }
+
+  // ✅ "Update now" button: run git pull through the local updater, then
+  // restart onto the new files. See the UPDATE CHECK / askUpdater notes.
+  if (msg.action === "updateViaHelper") {
+    askUpdater("update").then((result) => {
+      sendResponse(result);
+      if (result.ok && result.updated) {
+        setTimeout(applyUpdate, 1200);
+      }
+    });
+    return true;
+  }
+
+  // ✅ Encrypted portal passwords — see PORTAL PASSWORD ENCRYPTION above
+  if (msg.action === "getCredentials") {
+    readCredentials(msg.keys || [])
+      .then((values) => sendResponse({ values }))
+      .catch((err) => sendResponse({ values: {}, error: err.message }));
+    return true;
+  }
+
+  if (msg.action === "saveCredentials") {
+    saveCredentials(msg.values || {})
+      .then(() => sendResponse({ success: true }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
 });
 
 
@@ -334,10 +661,22 @@ async function fetchRegionNumber(region) {
 // ------------------------
 // Fetch all regions sequentially
 // ------------------------
-async function fetchAllRegions() {
-  for (const region of Object.keys(regionUrls)) {
-    await fetchRegionNumber(region);
-  }
+// If a round is still running (slow portal), callers share it instead of
+// starting a second one on top of it.
+let _fetchAllInFlight = null;
+
+function fetchAllRegions() {
+  if (_fetchAllInFlight) return _fetchAllInFlight;
+
+  _fetchAllInFlight = (async () => {
+    for (const region of Object.keys(regionUrls)) {
+      await fetchRegionNumber(region);
+    }
+  })().finally(() => {
+    _fetchAllInFlight = null;
+  });
+
+  return _fetchAllInFlight;
 }
 
 // ============================================================
@@ -370,29 +709,45 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // ============================================================
 // START PERIODIC UPDATES
 //
-// FLAGGED: this uses setInterval inside a Manifest V3 service
-// worker. Chrome can terminate an idle service worker at any
-// time, and when that happens this interval is simply gone —
-// it does not resume automatically when the worker wakes back
-// up for an unrelated event (e.g. a message from the popup).
-// In practice this means the 5s region refresh can silently
-// stop running until the browser restarts the worker for some
-// other reason. The standard MV3-safe replacement is the
-// chrome.alarms API (chrome.alarms.create + onAlarm), which
-// persists across service worker restarts — but swapping to it
-// is a real behavior change (different scheduling guarantees,
-// minimum 1-minute granularity unless using a workaround), so
-// it's called out here rather than changed.
+// Chrome stops an idle MV3 service worker at any time, and a setInterval
+// dies with it; nothing restarts it until some other event wakes the
+// worker. So two things work together here:
+//   - setInterval refreshes every 5s while the worker is running;
+//   - a chrome.alarms alarm (which survives the worker being stopped)
+//     wakes the worker every 30s. Waking reruns this file from the top,
+//     which starts the 5s refresh again.
+// Worst case after the worker sleeps, counts are about 30s old instead of
+// frozen until the browser restarts.
 // ============================================================
 
-(async () => {
-  try {
-    await fetchAllRegions();
-    setInterval(fetchAllRegions, 5000);
-  } catch (err) {
-    console.error("Initial region fetch failed:", err);
+const REGION_REFRESH_MS = 5000;
+const REGION_WAKE_ALARM = "regionRefreshWake";
+
+let regionRefreshIntervalId = null;
+
+function startRegionRefresh() {
+  if (regionRefreshIntervalId) return;
+
+  const refresh = () =>
+    fetchAllRegions().catch((err) => console.error("Region refresh failed:", err));
+
+  refresh();
+  regionRefreshIntervalId = setInterval(refresh, REGION_REFRESH_MS);
+}
+
+// Listener must be registered at the top level so a waking worker sees it.
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === REGION_WAKE_ALARM) startRegionRefresh();
+});
+
+chrome.alarms.get(REGION_WAKE_ALARM, (existing) => {
+  if (!existing) {
+    // 0.5 min is Chrome's minimum period (Chrome 120+).
+    chrome.alarms.create(REGION_WAKE_ALARM, { periodInMinutes: 0.5 });
   }
-})();
+});
+
+startRegionRefresh();
 
 // ------------------------
 // Clean up when extension unloads

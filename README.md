@@ -56,3 +56,19 @@ numeric task-type IDs it paints (`portal_ids`, and `sgp_ids` for the SGP portal)
 - Offline / before the first sync, the bundled list in
   `Portal Extension 26.1/js/task-types.js` is used. Keep it in step with the seed
   rows in `supabase/setup.sql`.
+
+## Vulnerability groups (Issues-tab Highlight)
+
+The Issues tab's **Highlight** dropdown ("Highlight Vulnerability Group by Manual
+Module Type") is also driven from Supabase (table `code_groups`). Each row is one
+manual-module group — a name shown in the dropdown and the set of vulnerability
+IDs that belong to it. Picking a group turns those vulnerabilities red on the
+portal.
+
+- **Admins** add, edit (rename, change the ID list, show/hide) or delete groups
+  from the **Admin Panel** (Vuln Groups tab). IDs are entered separated by
+  commas, spaces or new lines and may contain letters (e.g. `D90001`). Changes
+  reach every user within about 5 minutes.
+- Offline / before the first sync, the bundled list in
+  `Portal Extension 26.1/js/code-groups.js` is used. Keep it in step with the
+  seed rows in `supabase/setup.sql`.

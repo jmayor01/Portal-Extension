@@ -201,6 +201,12 @@ input::placeholder { color: #9ca3af; }
 .row-color-input { width: 40px; height: 28px; padding: 1px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; background: #fff; }
 .inline-input { padding: 6px 8px; font-size: 13px; width: 100%; min-width: 80px; }
 .inline-input.sm { width: 90px; }
+textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertical; font-family: inherit; line-height: 1.4; }
+
+/* Vulnerability-IDs cell: a count badge plus a single-line preview. */
+.codes-cell { display: flex; align-items: center; gap: 8px; max-width: 460px; }
+.codes-cell .badge { flex: none; background: #f1f5f9; color: var(--ink-soft); }
+.codes-preview { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
 .switch-cell input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .badge.you { background: #eff6ff; color: var(--primary); }

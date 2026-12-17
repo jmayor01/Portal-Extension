@@ -284,3 +284,75 @@ revoke all on function public.remove_admin(uuid) from anon, authenticated;
 grant execute on function public.add_admin(uuid) to authenticated;
 grant execute on function public.list_admins() to authenticated;
 grant execute on function public.remove_admin(uuid) to authenticated;
+
+
+-- ============================================================================
+-- Portal Extension: manual-module vulnerability groups (added for the dynamic
+-- "Highlight Vulnerability Group by Manual Module Type" feature in the Issues
+-- tab).
+--
+-- code_groups  the list of manual-module categories the Issues-tab "Highlight"
+--              dropdown offers. Each row is one module type with the set of
+--              vulnerability IDs that belong to it; picking it in the dropdown
+--              turns those vulnerabilities red. Anyone with the publishable key
+--              can READ it; only admins can ADD / EDIT / REMOVE rows (same
+--              model as task_types above).
+--
+--              key     stable slug, also the dropdown's option value.
+--              label   text shown in the dropdown.
+--              codes   the vulnerability IDs (manual module) in this group.
+-- ============================================================================
+
+create table if not exists public.code_groups (
+  key        text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
+  label      text not null check (char_length(label) between 1 and 80),
+  codes      text[] not null default '{}',
+  sort_order integer not null default 0,
+  active     boolean not null default true,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.code_groups enable row level security;
+
+-- Read for everyone, add/edit/remove for signed-in users; the policies below
+-- then limit writes to admins.
+revoke all on public.code_groups from anon, authenticated;
+grant select on public.code_groups to anon, authenticated;
+grant insert, update, delete on public.code_groups to authenticated;
+
+drop policy if exists "Anyone can read code groups" on public.code_groups;
+create policy "Anyone can read code groups"
+  on public.code_groups for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Admins can add code groups" on public.code_groups;
+create policy "Admins can add code groups"
+  on public.code_groups for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit code groups" on public.code_groups;
+create policy "Admins can edit code groups"
+  on public.code_groups for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can remove code groups" on public.code_groups;
+create policy "Admins can remove code groups"
+  on public.code_groups for delete
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+-- Seed the four module types the extension shipped with, so the Highlight
+-- dropdown works the same on day one. 'codes' come from the codeGroups object
+-- that used to be hard-coded in js/asset/issues.js. Re-running leaves existing
+-- rows untouched.
+insert into public.code_groups (key, label, codes, sort_order) values
+  ('auth', 'Auth & Session'  , '{"4720","4722","4728","5153","10512","10543","10595","10963","10965","10977","11201","11278","11279","11288","11289","11303","11304","11365","11367","11500","11637","11638","D90001","D90002","D90003","D90005","D90007","D90008","D90009","D90019","D90022","D90023","D90025","D90035","D90049","D90050","D90055","D90056","D90062","D90063","D90067","D90070","D90073","D90074","D90077","D90080","D90083","D90084","D90088","D90079","11661","11496"}', 1),
+  ('access', 'Access Control'  , '{"746","909","3186","10209","10210","10211","10212","10213","10214","10215","10216","10217","10218","10219","10220","10221","10222","10223","10224","10235","10241","10287","10479","10753","10810","10811","10830","10831","10832","11226","11227","11228","11229","11230","11231","11232","11233","11234","11236","11295","11342","D90003","D90004","D90008","D90014","D90018","D90020","D90029","D90036","D90039","D90046","D90047","D90051","D90064","D90065","D90066","D90071","D90078","D90082","D90084","D90091","D90079","11293","11294","11392","745","10834","1498","3508","10932","10965","10342","10779","11285","5474","D90098","10423","10763","11312","11389","10227"}', 2),
+  ('business', 'Business Logic'  , '{"10287","11202","11385","D90001","D90003","D90031","D90039","D90047","D90048","D90065","D90066","D90068","D90069","D90084","D90091","D90084","D90096","D90079","909"}', 3),
+  ('input', 'Input Validation', '{"742","3582","3836","4423","5649","5650","5658","10044","10395","10705","10782","10842","10962","11202","11222","10282","11270","11299","11501","11514","11515","11534","D90013","D90017","D90026","D90066","D90085","D90086","D90089","D90091","D90092","D90093","D90097","D90079","10731"}', 4)
+on conflict (key) do nothing;

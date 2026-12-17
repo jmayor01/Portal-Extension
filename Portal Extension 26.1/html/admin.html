@@ -52,6 +52,7 @@
         <nav class="tabs" role="tablist">
             <button class="tab is-active" data-tab="fingerprints" role="tab" type="button">Fingerprints</button>
             <button class="tab" data-tab="tasktypes" role="tab" type="button">Task Types</button>
+            <button class="tab" data-tab="codegroups" role="tab" type="button">Vuln Groups</button>
             <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
         </nav>
 
@@ -111,6 +112,34 @@
                                 <tr><th>#</th><th>Color</th><th>Name</th><th>Short</th><th>Portal IDs</th><th>SGP IDs</th><th>Active</th><th class="actions-col">Actions</th></tr>
                             </thead>
                             <tbody id="tasktype-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Vulnerability Groups (Issues-tab Highlight) -->
+            <section id="panel-codegroups" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Highlight Vulnerability Groups</h2>
+                        <p class="muted">Manual-module groups for the Issues tab's &ldquo;Highlight&rdquo; dropdown. Picking a group turns its vulnerability IDs red on the portal. Enter the IDs separated by commas, spaces or new lines (letters allowed, e.g. D90001).</p>
+                    </div>
+                    <div class="add-grid cg-add">
+                        <input type="text" id="cg-label" placeholder="Module name (e.g. Cryptography)" maxlength="80">
+                        <input type="text" id="cg-codes" placeholder="Vulnerability IDs e.g. 10512, D90001, 11288">
+                        <button id="cg-add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="cg-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="cg-list-count" class="count"></span>
+                        <button id="cg-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Name</th><th>Vulnerability IDs</th><th>Active</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="codegroup-list"></tbody>
                         </table>
                     </div>
                 </div>

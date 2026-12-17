@@ -151,6 +151,9 @@ function syncFingerprintsDevice() {
 function syncTaskTypesDevice() {
   chrome.runtime.sendMessage({ action: "syncTaskTypes" }, () => void chrome.runtime.lastError);
 }
+function syncCodeGroupsDevice() {
+  chrome.runtime.sendMessage({ action: "syncCodeGroups" }, () => void chrome.runtime.lastError);
+}
 
 // ============================================================================
 // Small DOM helpers
@@ -195,6 +198,22 @@ function parseIdList(text) {
   ];
 }
 
+// Vulnerability IDs are alphanumeric (e.g. "10512" or "D90001"), so keep them
+// as trimmed strings. Split on commas / whitespace / new lines, drop blanks,
+// and remove duplicates while keeping the original order.
+function parseCodeList(text) {
+  const seen = new Set();
+  const out = [];
+  (text || "").split(/[\s,]+/).forEach((tok) => {
+    const t = tok.trim();
+    if (t && !seen.has(t)) {
+      seen.add(t);
+      out.push(t);
+    }
+  });
+  return out;
+}
+
 // ============================================================================
 // Page
 // ============================================================================
@@ -233,6 +252,7 @@ document.addEventListener("DOMContentLoaded", () => {
     appSection.classList.remove("hidden");
     await loadFingerprints();
     await loadTaskTypes();
+    await loadCodeGroups();
     adminsLoaded = false; // load lazily when the tab is opened
   }
 
@@ -580,6 +600,163 @@ document.addEventListener("DOMContentLoaded", () => {
     input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); ttAddBtn.click(); } }),
   );
   ttRefreshBtn.addEventListener("click", () => { editingTt = null; loadTaskTypes(); });
+
+  // ==========================================================================
+  // VULNERABILITY GROUPS (Issues-tab "Highlight" dropdown)
+  // ==========================================================================
+  const cgLabel = document.getElementById("cg-label");
+  const cgCodes = document.getElementById("cg-codes");
+  const cgAddBtn = document.getElementById("cg-add-btn");
+  const cgListBody = document.getElementById("codegroup-list");
+  const cgListCount = document.getElementById("cg-list-count");
+  const cgRefreshBtn = document.getElementById("cg-refresh-btn");
+  const showCgAction = makeActionMsg(document.getElementById("cg-action-msg"));
+
+  let cgCache = [];
+  let editingCg = null;
+
+  async function loadCodeGroups() {
+    emptyRow(cgListBody, "Loading\u2026", 5);
+    let rows;
+    try {
+      rows = await api("code_groups?select=key,label,codes,sort_order,active&order=sort_order.asc");
+    } catch (err) {
+      emptyRow(cgListBody, "Could not load vulnerability groups.", 5);
+      handleApiError(err, "Could not load vulnerability groups", showCgAction);
+      return;
+    }
+    cgCache = Array.isArray(rows) ? rows : [];
+    renderCodeGroups();
+  }
+
+  function renderCodeGroups() {
+    cgListCount.textContent = `${cgCache.length} group${cgCache.length === 1 ? "" : "s"}`;
+    if (!cgCache.length) { emptyRow(cgListBody, "No vulnerability groups yet.", 5); return; }
+    cgListBody.textContent = "";
+    cgCache.forEach((row, index) => cgListBody.appendChild(editingCg === row.key ? cgEditRow(row, index) : cgViewRow(row, index)));
+  }
+
+  function codesCell(tr, codes) {
+    const arr = Array.isArray(codes) ? codes : [];
+    const wrap = document.createElement("div");
+    wrap.className = "codes-cell";
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = `${arr.length} ID${arr.length === 1 ? "" : "s"}`;
+    const preview = document.createElement("span");
+    preview.className = "codes-preview";
+    preview.textContent = arr.join(", ");
+    preview.title = arr.join(", ");
+    wrap.appendChild(badge);
+    wrap.appendChild(preview);
+    cell(tr, wrap);
+  }
+
+  function cgViewRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    cell(tr, row.label || "");
+    codesCell(tr, row.codes);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    active.title = "Show this group in the Highlight dropdown";
+    active.addEventListener("change", () => updateCodeGroup(row.key, { active: active.checked }, active.checked ? "Shown in the dropdown." : "Hidden from the dropdown."));
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+    edit.addEventListener("click", () => { editingCg = row.key; renderCodeGroups(); });
+    const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+    del.addEventListener("click", () => removeCodeGroup(row.key, row.label));
+    actions.appendChild(edit); actions.appendChild(del); tr.appendChild(actions);
+    return tr;
+  }
+
+  function cgEditRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const label = document.createElement("input"); label.type = "text"; label.className = "inline-input"; label.value = row.label || ""; label.maxLength = 80;
+    cell(tr, label);
+    const codes = document.createElement("textarea"); codes.className = "inline-input codes-edit"; codes.rows = 3;
+    codes.value = (Array.isArray(row.codes) ? row.codes : []).join(", ");
+    cell(tr, codes);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+    save.addEventListener("click", () => {
+      const patch = {
+        label: label.value.trim() || row.key,
+        codes: parseCodeList(codes.value),
+        active: active.checked,
+      };
+      editingCg = null;
+      updateCodeGroup(row.key, patch, "Group updated.");
+    });
+    const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { editingCg = null; renderCodeGroups(); });
+    actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+    return tr;
+  }
+
+  async function updateCodeGroup(key, patch, okMsg) {
+    try {
+      await api(`code_groups?key=eq.${encodeURIComponent(key)}`, { method: "PATCH", body: patch, prefer: "return=minimal" });
+      showCgAction(`${okMsg || "Saved."} Users update within about 5 minutes.`, "success");
+      syncCodeGroupsDevice();
+    } catch (err) {
+      if (err.code === "42501") showCgAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.code === "23514") showCgAction("The database rejected a value (check the name).", "error", true);
+      else handleApiError(err, "Could not update the group", showCgAction);
+    }
+    await loadCodeGroups();
+  }
+
+  async function removeCodeGroup(key, label) {
+    if (!confirm(`Remove this vulnerability group?\n\n${label || key}\n\nIt will disappear from the Issues-tab Highlight dropdown.`)) return;
+    try {
+      const deleted = await api(`code_groups?key=eq.${encodeURIComponent(key)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showCgAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
+      else { showCgAction("Group removed. Users update within about 5 minutes.", "success"); syncCodeGroupsDevice(); }
+      await loadCodeGroups();
+    } catch (err) {
+      handleApiError(err, "Could not remove the group", showCgAction);
+    }
+  }
+
+  cgAddBtn.addEventListener("click", async () => {
+    const label = cgLabel.value.trim();
+    const codes = parseCodeList(cgCodes.value);
+    if (!label) { showCgAction("Please enter a module name.", "error"); return; }
+    if (!codes.length) { showCgAction("Please enter at least one vulnerability ID.", "error"); return; }
+    const taken = new Set(cgCache.map((x) => x.key));
+    const key = slugify(label, taken);
+    const sortOrder = cgCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
+    cgAddBtn.disabled = true;
+    try {
+      await api("code_groups", {
+        method: "POST",
+        body: { key, label, codes, sort_order: sortOrder },
+        prefer: "return=minimal",
+      });
+      cgLabel.value = ""; cgCodes.value = "";
+      showCgAction(`Group added with ${codes.length} ID${codes.length === 1 ? "" : "s"}. Users update within about 5 minutes.`, "success");
+      syncCodeGroupsDevice();
+      await loadCodeGroups();
+    } catch (err) {
+      if (err.code === "23505") showCgAction("A group with that name already exists.", "warn");
+      else if (err.code === "42501") showCgAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.code === "23514") showCgAction("The database rejected a value (check the name).", "error", true);
+      else handleApiError(err, "Could not add the group", showCgAction);
+    } finally {
+      cgAddBtn.disabled = false;
+    }
+  });
+
+  [cgLabel, cgCodes].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); cgAddBtn.click(); } }),
+  );
+  cgRefreshBtn.addEventListener("click", () => { editingCg = null; loadCodeGroups(); });
 
   // ==========================================================================
   // ADMINS

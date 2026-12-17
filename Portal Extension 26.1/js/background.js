@@ -3,7 +3,7 @@
 // ============================================================================
 
 // ✅ Load shared fingerprints
-importScripts("fingerprints.js", "task-types.js", "supabase-config.js");
+importScripts("fingerprints.js", "task-types.js", "code-groups.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -409,6 +409,83 @@ chrome.alarms.get(TASK_TYPES_SYNC_ALARM, (existing) => {
 
 syncTaskTypesQuietly();
 
+// ============================================================================
+// CODE GROUPS SYNC
+// The manual-module vulnerability groups live in Supabase (table code_groups,
+// see supabase/setup.sql). Admins edit them from the Admin Panel; every
+// extension downloads them on start-up and every 5 minutes and keeps the last
+// good copy in chrome.storage.local (codeGroupsList, with codeGroupsSource =
+// "server"), so the Issues-tab "Highlight" dropdown keeps working offline.
+// Until the first successful download, the bundled list in code-groups.js is
+// used. An empty answer is ignored rather than stored.
+// ============================================================================
+
+const CODE_GROUPS_SYNC_ALARM = "codeGroupsSync";
+let _codeGroupsSyncInFlight = null;
+
+function normalizeCodeGroup(row) {
+  if (!row || typeof row.key !== "string") return null;
+  const codes = Array.isArray(row.codes)
+    ? row.codes
+        .map((c) => (c == null ? "" : String(c).trim()))
+        .filter((c) => c.length > 0)
+    : [];
+  return {
+    key: row.key,
+    label: typeof row.label === "string" && row.label ? row.label : row.key,
+    codes,
+    sort_order: Number.isInteger(row.sort_order) ? row.sort_order : 0,
+    active: row.active !== false,
+  };
+}
+
+function syncCodeGroupsFromServer() {
+  if (_codeGroupsSyncInFlight) return _codeGroupsSyncInFlight;
+
+  _codeGroupsSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/code_groups?select=key,label,codes,sort_order,active&active=eq.true&order=sort_order.asc`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows.map(normalizeCodeGroup).filter(Boolean)
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned an empty code-group list; keeping the current one.");
+    }
+
+    await chrome.storage.local.set({
+      codeGroupsList: list,
+      codeGroupsSource: "server",
+      codeGroupsSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _codeGroupsSyncInFlight = null;
+  });
+
+  return _codeGroupsSyncInFlight;
+}
+
+function syncCodeGroupsQuietly() {
+  syncCodeGroupsFromServer().catch((err) =>
+    console.warn("Code-group list sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === CODE_GROUPS_SYNC_ALARM) syncCodeGroupsQuietly();
+});
+
+chrome.alarms.get(CODE_GROUPS_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(CODE_GROUPS_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncCodeGroupsQuietly();
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -453,6 +530,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Download the task-type catalogue now (Admin Panel after a change).
   if (msg.action === "syncTaskTypes") {
     syncTaskTypesFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Download the code-group catalogue now (Admin Panel after a change).
+  if (msg.action === "syncCodeGroups") {
+    syncCodeGroupsFromServer()
       .then((list) => sendResponse({ ok: true, count: list.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

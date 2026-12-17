@@ -20,23 +20,43 @@ Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for 
 
 The list of authorized machines is stored in Supabase so admins can change it from the Admin Panel and every user gets it automatically. To set up a new Supabase project for it, run `supabase/setup.sql` in that project's SQL Editor (instructions are at the top and bottom of the file), then put the project URL and publishable key in `Portal Extension 26.1/js/supabase-config.js` and its URL in `host_permissions` in `manifest.json`.
 
-## Admin accounts
+## Admin accounts and roles
 
 Admins sign in to the **Admin Panel** with a Supabase email/password account.
 The panel is organised into tabs — **Fingerprints**, **Task Types & Colors**,
-and **Admins** — and each list supports add, inline edit and delete. A
-**Remember me** box keeps the session on the device between visits.
+**Vuln Groups**, **Licenses** and **Admins** — with a **Remember me** box that
+keeps the session on the device between visits.
 
-- **Managing admins** is done from the **Admins** tab: an existing admin can
-  create a new admin account (email + password) and remove admins. These run
-  through the `add_admin` / `list_admins` / `remove_admin` SQL functions in
-  `supabase/setup.sql`, so **re-run that file** in the SQL Editor after
-  updating to this version to create them. The last remaining admin cannot be
-  removed.
-- **Creating accounts** uses Supabase Auth email sign-up, so enable it under
-  **Authentication -> Providers -> Email** in the Supabase dashboard. If email
-  confirmation is on, the new admin must confirm their address before they can
-  sign in.
+There are two roles:
+
+- **Superadmin** can do everything: manage fingerprints, task types and vuln
+  groups, add/edit/delete **license keys**, and create or remove both admins
+  and other superadmins (and promote/demote roles).
+- **Admin** can manage fingerprints, task types and vuln groups and create more
+  **admin** accounts, but cannot create superadmins, cannot see superadmin
+  users in the Admins tab, and can only **view** the license keys.
+
+Managing users is done from the **Admins** tab via the `add_admin` /
+`list_admins` / `set_admin_role` / `remove_admin` SQL functions in
+`supabase/setup.sql`, so **re-run that file** in the SQL Editor after updating.
+Re-running auto-promotes the earliest admin to superadmin when none exists yet;
+there are snippets at the bottom of `setup.sql` to promote/demote a specific
+email. The last superadmin cannot be removed or demoted.
+
+Creating accounts uses Supabase Auth email sign-up, so enable it under
+**Authentication -> Providers -> Email**. If email confirmation is on, the new
+user must confirm their address before signing in.
+
+## License keys
+
+The setup page activates a machine only when the user enters a valid license
+key. That list is now managed from the **Licenses** tab (superadmins add / edit
+/ delete; admins view). Only the SHA-256 **hash** of each key is stored in
+Supabase (table `license_keys`) and shipped — never the plaintext — the same
+secrecy level as the old hard-coded list. The setup page hashes what the user
+types and checks it against the active hashes it has synced, with the bundled
+`Portal Extension 26.1/js/license-keys.js` as the offline fallback. Keep that
+file in step with the seed rows in `supabase/setup.sql`.
 
 ## Task types and colours
 

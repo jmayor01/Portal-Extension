@@ -220,8 +220,29 @@ async function validateMachineFingerprint(fingerprint) {
   });
 }
 
-function validateLicenseKey(licenseHash) {
-  const isValid = allowedLicenseHashes.includes(licenseHash);
+// Validate a typed-in key's hash against the license list synced from Supabase
+// (chrome.storage.local.licenseKeyHashes). Falls back to the bundled list
+// (DEFAULT_LICENSE_KEY_HASHES) and finally the in-file allowedLicenseHashes,
+// so activation keeps working before the first sync or offline.
+function getLicenseKeyHashes() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["licenseKeyHashes"], (data) => {
+      if (Array.isArray(data.licenseKeyHashes) && data.licenseKeyHashes.length) {
+        resolve(data.licenseKeyHashes);
+        return;
+      }
+      const bundled =
+        (typeof DEFAULT_LICENSE_KEY_HASHES !== "undefined" && DEFAULT_LICENSE_KEY_HASHES) ||
+        (typeof globalThis !== "undefined" && globalThis.DEFAULT_LICENSE_KEY_HASHES) ||
+        allowedLicenseHashes;
+      resolve(bundled);
+    });
+  });
+}
+
+async function validateLicenseKey(licenseHash) {
+  const list = await getLicenseKeyHashes();
+  const isValid = list.map((h) => String(h).toLowerCase()).includes(String(licenseHash).toLowerCase());
   console.log("🔍 [Setup] License hash valid?", isValid);
   return isValid;
 }
@@ -315,7 +336,7 @@ async function handleLicenseActivation(event) {
     console.log("🔍 [Setup] Validating license key...");
     const licenseHash = await hashString(licenseKey);
     
-    if (!validateLicenseKey(licenseHash)) {
+    if (!(await validateLicenseKey(licenseHash))) {
       displayMessage(
         "Invalid License Key.<br><br>Please check your license key and try again.",
         "error"

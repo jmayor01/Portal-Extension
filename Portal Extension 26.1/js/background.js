@@ -3,7 +3,7 @@
 // ============================================================================
 
 // ✅ Load shared fingerprints
-importScripts("fingerprints.js", "task-types.js", "code-groups.js", "supabase-config.js");
+importScripts("fingerprints.js", "task-types.js", "code-groups.js", "license-keys.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -486,6 +486,69 @@ chrome.alarms.get(CODE_GROUPS_SYNC_ALARM, (existing) => {
 
 syncCodeGroupsQuietly();
 
+// ============================================================================
+// LICENSE KEYS SYNC
+// The license-key allowlist lives in Supabase (table license_keys, see
+// supabase/setup.sql). Superadmins manage it from the Admin Panel; every
+// extension downloads the active key HASHES on start-up and every 5 minutes
+// and keeps the last good copy in chrome.storage.local (licenseKeyHashes), so
+// the setup page can validate activation against the live list. Until the
+// first successful download, the bundled list in license-keys.js is used.
+// Only hashes are ever stored or sent. An empty answer is ignored.
+// ============================================================================
+
+const LICENSE_KEYS_SYNC_ALARM = "licenseKeysSync";
+let _licenseKeysSyncInFlight = null;
+
+function syncLicenseKeysFromServer() {
+  if (_licenseKeysSyncInFlight) return _licenseKeysSyncInFlight;
+
+  _licenseKeysSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/license_keys?select=key_hash&active=eq.true`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows
+          .map((r) => (r && typeof r.key_hash === "string" ? r.key_hash.toLowerCase() : ""))
+          .filter((h) => /^[0-9a-f]{64}$/.test(h))
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned an empty license-key list; keeping the current one.");
+    }
+
+    await chrome.storage.local.set({
+      licenseKeyHashes: list,
+      licenseKeysSource: "server",
+      licenseKeysSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _licenseKeysSyncInFlight = null;
+  });
+
+  return _licenseKeysSyncInFlight;
+}
+
+function syncLicenseKeysQuietly() {
+  syncLicenseKeysFromServer().catch((err) =>
+    console.warn("License-key list sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === LICENSE_KEYS_SYNC_ALARM) syncLicenseKeysQuietly();
+});
+
+chrome.alarms.get(LICENSE_KEYS_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(LICENSE_KEYS_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncLicenseKeysQuietly();
+
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -538,6 +601,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Download the code-group catalogue now (Admin Panel after a change).
   if (msg.action === "syncCodeGroups") {
     syncCodeGroupsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Download the license-key list now (Admin Panel after a change).
+  if (msg.action === "syncLicenseKeys") {
+    syncLicenseKeysFromServer()
       .then((list) => sendResponse({ ok: true, count: list.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

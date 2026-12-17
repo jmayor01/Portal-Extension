@@ -53,6 +53,7 @@
             <button class="tab is-active" data-tab="fingerprints" role="tab" type="button">Fingerprints</button>
             <button class="tab" data-tab="tasktypes" role="tab" type="button">Task Types</button>
             <button class="tab" data-tab="codegroups" role="tab" type="button">Vuln Groups</button>
+            <button class="tab" data-tab="licenses" role="tab" type="button">Licenses</button>
             <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
         </nav>
 
@@ -145,18 +146,50 @@
                 </div>
             </section>
 
+            <!-- License keys (superadmin manages; admin views) -->
+            <section id="panel-licenses" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>License Keys</h2>
+                        <p class="muted">Keys the setup page accepts to activate the extension. Only the SHA-256 hash is stored &mdash; never the plaintext. <strong id="lic-role-note"></strong></p>
+                    </div>
+                    <div class="add-grid lic-add superadmin-only" id="lic-add-row">
+                        <input type="text" id="lic-label" placeholder="Label (e.g. APJ, EMEA)" maxlength="80">
+                        <input type="text" id="lic-key" placeholder="License key (plaintext &mdash; stored hashed)">
+                        <button id="lic-add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="lic-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="lic-list-count" class="count"></span>
+                        <button id="lic-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Label</th><th>Key hash</th><th>Active</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="license-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- Admins -->
             <section id="panel-admins" class="panel">
                 <div class="card">
                     <div class="card-head">
                         <h2>Admin Accounts</h2>
-                        <p class="muted">People who can sign in to this panel. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new admin must confirm before signing in.</p>
+                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types and vuln groups and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
                     </div>
                     <div class="add-grid admins-add">
                         <input type="email" id="admin-new-email" placeholder="New admin email" autocomplete="off">
                         <input type="password" id="admin-new-pass" placeholder="Password (min 8 characters)" autocomplete="new-password">
                         <input type="password" id="admin-new-pass2" placeholder="Confirm password" autocomplete="new-password">
-                        <button id="admin-create-btn" class="btn btn-primary">Create admin</button>
+                        <select id="admin-new-role" class="role-select" title="Account role">
+                            <option value="admin">Admin</option>
+                            <option value="superadmin">Superadmin</option>
+                        </select>
+                        <button id="admin-create-btn" class="btn btn-primary">Create</button>
                     </div>
                     <p id="admin-action-msg" class="action-msg"></p>
                     <div class="toolbar">
@@ -166,7 +199,7 @@
                     <div class="table-wrap">
                         <table class="data-table">
                             <thead>
-                                <tr><th>#</th><th>Email</th><th>Added</th><th class="actions-col">Actions</th></tr>
+                                <tr><th>#</th><th>Email</th><th>Role</th><th>Added</th><th class="actions-col">Actions</th></tr>
                             </thead>
                             <tbody id="admins-list"></tbody>
                         </table>

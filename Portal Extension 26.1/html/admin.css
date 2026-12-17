@@ -207,9 +207,19 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
 .codes-cell { display: flex; align-items: center; gap: 8px; max-width: 460px; }
 .codes-cell .badge { flex: none; background: #f1f5f9; color: var(--ink-soft); }
 .codes-preview { color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+.codes-toggle { flex: none; font-size: 12px; white-space: nowrap; }
+.codes-full { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; max-width: 560px; }
+.code-chip { background: #f1f5f9; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace; }
 .switch-cell input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
 .badge.you { background: #eff6ff; color: var(--primary); }
+.badge.role-super { background: #fef3c7; color: #92400e; }
+.badge.role-admin { background: #ecfeff; color: #0e7490; }
+.role-select { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; font-size: 14px; flex: none; }
+.hash-preview { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; color: var(--ink-soft); }
+.view-only-note { color: var(--ink-soft); font-size: 13px; font-style: italic; }
+/* Hide superadmin-only controls unless the signed-in user is a superadmin. */
+#app-section:not(.is-superadmin) .superadmin-only { display: none !important; }
 
 @media (max-width: 640px) {
   .content { padding: 16px; }

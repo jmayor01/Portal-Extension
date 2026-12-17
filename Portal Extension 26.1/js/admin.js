@@ -140,9 +140,12 @@ async function api(path, { method = "GET", body, prefer } = {}) {
   return data;
 }
 
-async function isAdmin(userId) {
-  const rows = await api(`admins?select=user_id&user_id=eq.${encodeURIComponent(userId)}`);
-  return Array.isArray(rows) && rows.length > 0;
+// Returns the signed-in user's admin role ("superadmin" | "admin") or null if
+// they are not an admin at all. The admins table's "see your own row" policy
+// lets a signed-in user read their own role.
+async function getAdminRole(userId) {
+  const rows = await api(`admins?select=role&user_id=eq.${encodeURIComponent(userId)}`);
+  return Array.isArray(rows) && rows.length ? (rows[0].role || "admin") : null;
 }
 
 function syncFingerprintsDevice() {
@@ -153,6 +156,17 @@ function syncTaskTypesDevice() {
 }
 function syncCodeGroupsDevice() {
   chrome.runtime.sendMessage({ action: "syncCodeGroups" }, () => void chrome.runtime.lastError);
+}
+function syncLicenseKeysDevice() {
+  chrome.runtime.sendMessage({ action: "syncLicenseKeys" }, () => void chrome.runtime.lastError);
+}
+
+// SHA-256 hex of a string. Used to hash a license key before storing it, so the
+// plaintext never leaves the browser. Must match js/setup.js, which hashes the
+// key after trim().toUpperCase().
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 // ============================================================================
@@ -230,6 +244,30 @@ document.addEventListener("DOMContentLoaded", () => {
   const logoutBtn = document.getElementById("logout-btn");
   const emailLabel = document.getElementById("admin-email-label");
 
+  // Role of the signed-in user: "superadmin" or "admin". Superadmin-only
+  // controls are hidden with the .is-superadmin class on #app-section (CSS) and
+  // guarded again server-side by RLS, so hiding them is convenience, not the
+  // security boundary.
+  let currentRole = "admin";
+  const isSuperadmin = () => currentRole === "superadmin";
+
+  function applyRoleUi() {
+    appSection.classList.toggle("is-superadmin", isSuperadmin());
+    const superOpt = adminNewRole
+      ? [...adminNewRole.options].find((o) => o.value === "superadmin")
+      : null;
+    if (superOpt) {
+      superOpt.hidden = !isSuperadmin();
+      superOpt.disabled = !isSuperadmin();
+      if (!isSuperadmin()) adminNewRole.value = "admin";
+    }
+    if (licRoleNote) {
+      licRoleNote.textContent = isSuperadmin()
+        ? ""
+        : "You can view the list; only a superadmin can add, edit or remove keys.";
+    }
+  }
+
   function showLogin(message = "") {
     appSection.classList.add("hidden");
     loginSection.classList.remove("hidden");
@@ -250,10 +288,17 @@ document.addEventListener("DOMContentLoaded", () => {
     emailLabel.textContent = session?.email || "";
     loginSection.classList.add("hidden");
     appSection.classList.remove("hidden");
+    try {
+      currentRole = (session && (await getAdminRole(session.userId))) || "admin";
+    } catch {
+      currentRole = "admin";
+    }
+    applyRoleUi();
     await loadFingerprints();
     await loadTaskTypes();
     await loadCodeGroups();
-    adminsLoaded = false; // load lazily when the tab is opened
+    adminsLoaded = false;   // these two load lazily when their tab is opened
+    licensesLoaded = false;
   }
 
 
@@ -270,11 +315,13 @@ document.addEventListener("DOMContentLoaded", () => {
     loginError.textContent = "";
     try {
       const session = await signIn(email, password, rememberInput.checked);
-      if (!(await isAdmin(session.userId))) {
+      const role = await getAdminRole(session.userId);
+      if (!role) {
         await signOut();
         loginError.textContent = "This account is not an admin.";
         return;
       }
+      currentRole = role;
       passInput.value = "";
       await showDashboard();
     } catch (err) {
@@ -301,6 +348,7 @@ document.addEventListener("DOMContentLoaded", () => {
       tabs.forEach((t) => t.classList.toggle("is-active", t === tab));
       panels.forEach((p) => p.classList.toggle("is-active", p.id === `panel-${name}`));
       if (name === "admins" && !adminsLoaded) loadAdmins();
+      if (name === "licenses" && !licensesLoaded) loadLicenses();
     });
   });
 
@@ -638,6 +686,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function codesCell(tr, codes) {
     const arr = Array.isArray(codes) ? codes : [];
+    const td = document.createElement("td");
     const wrap = document.createElement("div");
     wrap.className = "codes-cell";
     const badge = document.createElement("span");
@@ -649,7 +698,35 @@ document.addEventListener("DOMContentLoaded", () => {
     preview.title = arr.join(", ");
     wrap.appendChild(badge);
     wrap.appendChild(preview);
-    cell(tr, wrap);
+
+    // A "Show all" toggle reveals every ID as wrapped chips, so admins can read
+    // the whole list without the single-line preview cutting it off.
+    const full = document.createElement("div");
+    full.className = "codes-full";
+    full.hidden = true;
+    arr.forEach((c) => {
+      const chip = document.createElement("span");
+      chip.className = "code-chip";
+      chip.textContent = c;
+      full.appendChild(chip);
+    });
+    if (arr.length) {
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "btn-link codes-toggle";
+      toggle.textContent = "Show all";
+      let open = false;
+      toggle.addEventListener("click", () => {
+        open = !open;
+        full.hidden = !open;
+        preview.style.display = open ? "none" : "";
+        toggle.textContent = open ? "Hide" : "Show all";
+      });
+      wrap.appendChild(toggle);
+    }
+    td.appendChild(wrap);
+    td.appendChild(full);
+    tr.appendChild(td);
   }
 
   function cgViewRow(row, index) {
@@ -764,6 +841,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const adminNewEmail = document.getElementById("admin-new-email");
   const adminNewPass = document.getElementById("admin-new-pass");
   const adminNewPass2 = document.getElementById("admin-new-pass2");
+  const adminNewRole = document.getElementById("admin-new-role");
   const adminCreateBtn = document.getElementById("admin-create-btn");
   const adminListBody = document.getElementById("admins-list");
   const adminListCount = document.getElementById("admin-list-count");
@@ -773,20 +851,20 @@ document.addEventListener("DOMContentLoaded", () => {
   let adminsLoaded = false;
 
   async function loadAdmins() {
-    emptyRow(adminListBody, "Loading…", 4);
+    emptyRow(adminListBody, "Loading\u2026", 5);
     let rows;
     try {
       rows = await api("rpc/list_admins", { method: "POST", body: {} });
     } catch (err) {
-      emptyRow(adminListBody, "Could not load admins.", 4);
-      handleApiError(err, "Could not load admins", showAdminAction);
+      emptyRow(adminListBody, "Could not load users.", 5);
+      handleApiError(err, "Could not load users", showAdminAction);
       return;
     }
     adminsLoaded = true;
     rows = Array.isArray(rows) ? rows : [];
     const me = loadSession()?.userId;
-    adminListCount.textContent = `${rows.length} admin${rows.length === 1 ? "" : "s"}`;
-    if (!rows.length) { emptyRow(adminListBody, "No admins found.", 4); return; }
+    adminListCount.textContent = `${rows.length} user${rows.length === 1 ? "" : "s"}`;
+    if (!rows.length) { emptyRow(adminListBody, "No users found.", 5); return; }
     adminListBody.textContent = "";
     rows.forEach((row, index) => {
       const tr = document.createElement("tr");
@@ -794,11 +872,24 @@ document.addEventListener("DOMContentLoaded", () => {
       const emailTd = cell(tr, "");
       emailTd.textContent = row.email || "(unknown)";
       if (row.user_id === me) {
-        const badge = document.createElement("span"); badge.className = "badge you"; badge.textContent = "you";
-        emailTd.appendChild(document.createTextNode(" ")); emailTd.appendChild(badge);
+        const you = document.createElement("span"); you.className = "badge you"; you.textContent = "you";
+        emailTd.appendChild(document.createTextNode(" ")); emailTd.appendChild(you);
       }
+      const roleTd = document.createElement("td");
+      const sup = row.role === "superadmin";
+      const rb = document.createElement("span");
+      rb.className = "badge " + (sup ? "role-super" : "role-admin");
+      rb.textContent = sup ? "Superadmin" : "Admin";
+      roleTd.appendChild(rb); tr.appendChild(roleTd);
       cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
       const actions = document.createElement("td"); actions.className = "actions";
+      if (isSuperadmin()) {
+        const toggle = document.createElement("button");
+        toggle.className = "btn-link";
+        toggle.textContent = sup ? "Make admin" : "Make superadmin";
+        toggle.addEventListener("click", () => setRole(row.user_id, sup ? "admin" : "superadmin", row.email));
+        actions.appendChild(toggle);
+      }
       const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
       del.addEventListener("click", () => removeAdmin(row.user_id, row.email, row.user_id === me));
       actions.appendChild(del); tr.appendChild(actions);
@@ -806,18 +897,33 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  async function removeAdmin(userId, email, isSelf) {
-    const warn = isSelf ? "\n\nThis is YOUR account — you will lose admin access." : "";
-    if (!confirm(`Remove admin access for:\n\n${email || userId}${warn}`)) return;
+  async function setRole(userId, newRole, email) {
+    const verb = newRole === "superadmin" ? "Promote to superadmin" : "Demote to admin";
+    if (!confirm(`${verb}?\n\n${email || userId}`)) return;
     try {
-      await api("rpc/remove_admin", { method: "POST", body: { target: userId }, prefer: "return=minimal" });
-      showAdminAction("Admin removed.", "success");
-      if (isSelf) { await signOut(); showLogin("You removed your own admin access."); return; }
+      await api("rpc/set_admin_role", { method: "POST", body: { target: userId, new_role: newRole }, prefer: "return=minimal" });
+      showAdminAction("Role updated.", "success");
       await loadAdmins();
     } catch (err) {
-      if (/last admin/i.test(err.message)) showAdminAction("You can't remove the last admin.", "warn", true);
+      if (/last superadmin/i.test(err.message)) showAdminAction("You can't demote the last superadmin.", "warn", true);
+      else if (err.code === "42501") showAdminAction("Only a superadmin can change roles.", "error", true);
+      else handleApiError(err, "Could not change the role", showAdminAction);
+    }
+  }
+
+  async function removeAdmin(userId, email, isSelf) {
+    const warn = isSelf ? "\n\nThis is YOUR account \u2014 you will lose access." : "";
+    if (!confirm(`Remove this user?\n\n${email || userId}${warn}`)) return;
+    try {
+      await api("rpc/remove_admin", { method: "POST", body: { target: userId }, prefer: "return=minimal" });
+      showAdminAction("User removed.", "success");
+      if (isSelf) { await signOut(); showLogin("You removed your own access."); return; }
+      await loadAdmins();
+    } catch (err) {
+      if (/last superadmin/i.test(err.message)) showAdminAction("You can't remove the last superadmin.", "warn", true);
+      else if (/superadmin can remove a superadmin/i.test(err.message)) showAdminAction("Only a superadmin can remove a superadmin.", "error", true);
       else if (err.code === "42501") showAdminAction("Only an admin can do that.", "error", true);
-      else handleApiError(err, "Could not remove the admin", showAdminAction);
+      else handleApiError(err, "Could not remove the user", showAdminAction);
     }
   }
 
@@ -828,6 +934,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { showAdminAction("Please enter a valid email.", "error"); return; }
     if (pass.length < 8) { showAdminAction("Password must be at least 8 characters.", "error"); return; }
     if (pass !== pass2) { showAdminAction("The two passwords do not match.", "error"); return; }
+    const role = adminNewRole && isSuperadmin() ? adminNewRole.value : "admin";
     adminCreateBtn.disabled = true;
     try {
       const { id, confirmed } = await signUpUser(email, pass);
@@ -835,10 +942,12 @@ document.addEventListener("DOMContentLoaded", () => {
         showAdminAction("The account was created, but its id wasn't returned, so it couldn't be made an admin automatically. Add it from the Supabase dashboard.", "warn", true);
         return;
       }
-      await api("rpc/add_admin", { method: "POST", body: { target: id }, prefer: "return=minimal" });
+      await api("rpc/add_admin", { method: "POST", body: { target: id, new_role: role }, prefer: "return=minimal" });
       adminNewEmail.value = ""; adminNewPass.value = ""; adminNewPass2.value = "";
+      if (adminNewRole) adminNewRole.value = "admin";
+      const roleLabel = role === "superadmin" ? "Superadmin" : "Admin";
       const note = confirmed ? "" : " If your project requires email confirmation, they must confirm via the emailed link before signing in.";
-      showAdminAction(`Admin account created.${note}`, "success", true);
+      showAdminAction(`${roleLabel} account created.${note}`, "success", true);
       if (adminsLoaded) await loadAdmins();
     } catch (err) {
       if (/already registered|already been registered|user already exists/i.test(err.message)) {
@@ -859,6 +968,159 @@ document.addEventListener("DOMContentLoaded", () => {
     input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); adminCreateBtn.click(); } }),
   );
   adminRefreshBtn.addEventListener("click", loadAdmins);
+
+  // ==========================================================================
+  // LICENSE KEYS (superadmin manages; admin views)
+  // ==========================================================================
+  const licLabel = document.getElementById("lic-label");
+  const licKey = document.getElementById("lic-key");
+  const licAddBtn = document.getElementById("lic-add-btn");
+  const licListBody = document.getElementById("license-list");
+  const licListCount = document.getElementById("lic-list-count");
+  const licRefreshBtn = document.getElementById("lic-refresh-btn");
+  const licRoleNote = document.getElementById("lic-role-note");
+  const showLicAction = makeActionMsg(document.getElementById("lic-action-msg"));
+
+  let licCache = [];
+  let editingLic = null;
+  let licensesLoaded = false;
+
+  async function loadLicenses() {
+    emptyRow(licListBody, "Loading\u2026", 5);
+    let rows;
+    try {
+      rows = await api("license_keys?select=id,label,key_hash,active,sort_order&order=sort_order.asc,created_at.asc");
+    } catch (err) {
+      emptyRow(licListBody, "Could not load license keys.", 5);
+      handleApiError(err, "Could not load license keys", showLicAction);
+      return;
+    }
+    licensesLoaded = true;
+    licCache = Array.isArray(rows) ? rows : [];
+    renderLicenses();
+  }
+
+  function renderLicenses() {
+    const n = licCache.length;
+    licListCount.textContent = `${n} key${n === 1 ? "" : "s"}`;
+    if (!n) { emptyRow(licListBody, "No license keys yet.", 5); return; }
+    licListBody.textContent = "";
+    licCache.forEach((row, index) =>
+      licListBody.appendChild(editingLic === row.id ? licEditRow(row, index) : licViewRow(row, index)),
+    );
+  }
+
+  function hashPreview(hash) {
+    const h = typeof hash === "string" ? hash : "";
+    return h ? `${h.slice(0, 10)}\u2026${h.slice(-6)}` : "";
+  }
+
+  function licViewRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    cell(tr, row.label || "\u2014");
+    const code = document.createElement("code"); code.className = "hash-preview"; code.textContent = hashPreview(row.key_hash); code.title = row.key_hash || "";
+    cell(tr, code);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    active.disabled = !isSuperadmin();
+    active.title = isSuperadmin() ? "Accept this key for activation" : "Only a superadmin can change this";
+    if (isSuperadmin()) active.addEventListener("change", () => updateLicense(row.id, { active: active.checked }, active.checked ? "Key enabled." : "Key disabled."));
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    if (isSuperadmin()) {
+      const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+      edit.addEventListener("click", () => { editingLic = row.id; renderLicenses(); });
+      const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+      del.addEventListener("click", () => removeLicense(row.id, row.label));
+      actions.appendChild(edit); actions.appendChild(del);
+    } else {
+      const note = document.createElement("span"); note.className = "view-only-note"; note.textContent = "view only";
+      actions.appendChild(note);
+    }
+    tr.appendChild(actions);
+    return tr;
+  }
+
+  function licEditRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const label = document.createElement("input"); label.type = "text"; label.className = "inline-input"; label.value = row.label || ""; label.maxLength = 80;
+    cell(tr, label);
+    const key = document.createElement("input"); key.type = "text"; key.className = "inline-input"; key.placeholder = "New key to replace (leave blank to keep)";
+    cell(tr, key);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+    save.addEventListener("click", async () => {
+      const patch = { label: label.value.trim(), active: active.checked };
+      const newKey = key.value.trim();
+      if (newKey) patch.key_hash = await sha256Hex(newKey.toUpperCase());
+      editingLic = null;
+      updateLicense(row.id, patch, "License key updated.");
+    });
+    const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { editingLic = null; renderLicenses(); });
+    actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+    return tr;
+  }
+
+  async function updateLicense(id, patch, okMsg) {
+    try {
+      await api(`license_keys?id=eq.${encodeURIComponent(id)}`, { method: "PATCH", body: patch, prefer: "return=minimal" });
+      showLicAction(`${okMsg || "Saved."} Users update within about 5 minutes.`, "success");
+      syncLicenseKeysDevice();
+    } catch (err) {
+      if (err.code === "42501") showLicAction("Only a superadmin can change license keys.", "error", true);
+      else if (err.code === "23505") showLicAction("That key already exists.", "warn", true);
+      else if (err.code === "23514") showLicAction("The database rejected the key (bad format).", "error", true);
+      else handleApiError(err, "Could not update the key", showLicAction);
+    }
+    await loadLicenses();
+  }
+
+  async function removeLicense(id, label) {
+    if (!confirm(`Remove this license key?\n\n${label || "(no label)"}\n\nMachines activating with it will be rejected after the next sync.`)) return;
+    try {
+      const deleted = await api(`license_keys?id=eq.${encodeURIComponent(id)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showLicAction("Nothing was removed: it was already gone, or you are not a superadmin.", "error", true);
+      else { showLicAction("License key removed. Users update within about 5 minutes.", "success"); syncLicenseKeysDevice(); }
+      await loadLicenses();
+    } catch (err) {
+      handleApiError(err, "Could not remove the key", showLicAction);
+    }
+  }
+
+  licAddBtn.addEventListener("click", async () => {
+    if (!isSuperadmin()) { showLicAction("Only a superadmin can add license keys.", "error"); return; }
+    const label = licLabel.value.trim();
+    const plain = licKey.value.trim();
+    if (!plain) { showLicAction("Please enter a license key.", "error"); return; }
+    const key_hash = await sha256Hex(plain.toUpperCase());
+    const sortOrder = licCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
+    licAddBtn.disabled = true;
+    try {
+      await api("license_keys", { method: "POST", body: { label, key_hash, sort_order: sortOrder }, prefer: "return=minimal" });
+      licLabel.value = ""; licKey.value = "";
+      showLicAction("License key added. Users update within about 5 minutes.", "success");
+      syncLicenseKeysDevice();
+      await loadLicenses();
+    } catch (err) {
+      if (err.code === "23505") showLicAction("That key already exists.", "warn");
+      else if (err.code === "42501") showLicAction("Only a superadmin can add license keys.", "error", true);
+      else if (err.code === "23514") showLicAction("The database rejected the key (bad format).", "error", true);
+      else handleApiError(err, "Could not add the key", showLicAction);
+    } finally {
+      licAddBtn.disabled = false;
+    }
+  });
+
+  [licLabel, licKey].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); licAddBtn.click(); } }),
+  );
+  licRefreshBtn.addEventListener("click", () => { editingLic = null; loadLicenses(); });
 
   // Everything above is defined; now restore a remembered session if there is
   // one. (Kept last so showDashboard -> loadFingerprints/loadTaskTypes only

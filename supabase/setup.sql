@@ -225,8 +225,28 @@ on conflict (key) do nothing;
 -- sign in; the admin row is created either way.
 -- ============================================================================
 
--- Add an existing Auth user (by id) to the admins list.
-create or replace function public.add_admin(target uuid)
+-- Roles: every admin row is either a 'superadmin' (can do everything, including
+-- managing license keys and creating/removing superadmins) or a plain 'admin'
+-- (same powers over fingerprints / task types / vuln groups, but can only see
+-- and manage other admins, never superadmins, and can only VIEW license keys).
+-- Existing rows default to 'admin'; to avoid locking anyone out of the new
+-- superadmin-only features, the earliest admin is promoted to superadmin when
+-- no superadmin exists yet. Change roles later from the Admin Panel (or with
+-- the snippet at the very bottom of this file).
+alter table public.admins
+  add column if not exists role text not null default 'admin'
+  check (role in ('superadmin', 'admin'));
+
+update public.admins set role = 'superadmin'
+  where user_id = (select user_id from public.admins order by added_at asc limit 1)
+    and not exists (select 1 from public.admins where role = 'superadmin');
+
+-- Add an existing Auth user (by id) to the admins list with a role. Any admin
+-- may add a plain admin; only a superadmin may add a superadmin. An existing
+-- admin's role is left unchanged here (use set_admin_role to promote/demote).
+drop function if exists public.add_admin(uuid);
+drop function if exists public.add_admin(uuid, text);
+create or replace function public.add_admin(target uuid, new_role text default 'admin')
   returns void
   language plpgsql
   security definer
@@ -236,14 +256,23 @@ begin
   if not exists (select 1 from public.admins ad where ad.user_id = auth.uid()) then
     raise exception 'Only an admin can add admins' using errcode = '42501';
   end if;
-  insert into public.admins (user_id) values (target) on conflict do nothing;
+  if new_role not in ('superadmin', 'admin') then
+    raise exception 'Invalid role' using errcode = '22023';
+  end if;
+  if new_role = 'superadmin'
+     and not exists (select 1 from public.admins ad where ad.user_id = auth.uid() and ad.role = 'superadmin') then
+    raise exception 'Only a superadmin can add superadmins' using errcode = '42501';
+  end if;
+  insert into public.admins (user_id, role) values (target, new_role) on conflict (user_id) do nothing;
 end;
 $$;
 
--- List the admins with their email (admins only). auth.users is not otherwise
--- readable through the API; this function exposes only id/email/added_at.
+-- List the admins with their email and role (admins only). A superadmin sees
+-- everyone; a plain admin sees only other plain admins (superadmins are hidden).
+-- auth.users is not otherwise readable through the API.
+drop function if exists public.list_admins();
 create or replace function public.list_admins()
-  returns table (user_id uuid, email text, added_at timestamptz)
+  returns table (user_id uuid, email text, added_at timestamptz, role text)
   language plpgsql
   security definer
   set search_path = public
@@ -253,36 +282,79 @@ begin
     raise exception 'Only an admin can list admins' using errcode = '42501';
   end if;
   return query
-    select a.user_id, u.email::text, a.added_at
+    select a.user_id, u.email::text, a.added_at, a.role
     from public.admins a
     join auth.users u on u.id = a.user_id
+    where exists (select 1 from public.admins s where s.user_id = auth.uid() and s.role = 'superadmin')
+       or a.role = 'admin'
     order by a.added_at;
 end;
 $$;
 
--- Remove an admin. Refuses to remove the final admin so nobody is locked out.
-create or replace function public.remove_admin(target uuid)
+-- Change an admin's role. Superadmin only; refuses to demote the last superadmin.
+drop function if exists public.set_admin_role(uuid, text);
+create or replace function public.set_admin_role(target uuid, new_role text)
   returns void
   language plpgsql
   security definer
   set search_path = public
 as $$
 begin
+  if not exists (select 1 from public.admins ad where ad.user_id = auth.uid() and ad.role = 'superadmin') then
+    raise exception 'Only a superadmin can change roles' using errcode = '42501';
+  end if;
+  if new_role not in ('superadmin', 'admin') then
+    raise exception 'Invalid role' using errcode = '22023';
+  end if;
+  if new_role = 'admin'
+     and (select role from public.admins where user_id = target) = 'superadmin'
+     and (select count(*) from public.admins where role = 'superadmin') <= 1 then
+    raise exception 'Cannot demote the last superadmin' using errcode = 'P0001';
+  end if;
+  update public.admins set role = new_role where user_id = target;
+end;
+$$;
+
+-- Remove an admin. A plain admin may remove plain admins; only a superadmin may
+-- remove a superadmin, and never the last one.
+drop function if exists public.remove_admin(uuid);
+create or replace function public.remove_admin(target uuid)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = public
+as $$
+declare
+  caller_is_super boolean;
+  target_role text;
+begin
   if not exists (select 1 from public.admins ad where ad.user_id = auth.uid()) then
     raise exception 'Only an admin can remove admins' using errcode = '42501';
   end if;
-  if (select count(*) from public.admins) <= 1 then
-    raise exception 'Cannot remove the last admin' using errcode = 'P0001';
+  select exists (select 1 from public.admins ad where ad.user_id = auth.uid() and ad.role = 'superadmin')
+    into caller_is_super;
+  select ad.role into target_role from public.admins ad where ad.user_id = target;
+  if target_role is null then
+    return;
+  end if;
+  if target_role = 'superadmin' and not caller_is_super then
+    raise exception 'Only a superadmin can remove a superadmin' using errcode = '42501';
+  end if;
+  if target_role = 'superadmin'
+     and (select count(*) from public.admins where role = 'superadmin') <= 1 then
+    raise exception 'Cannot remove the last superadmin' using errcode = 'P0001';
   end if;
   delete from public.admins where user_id = target;
 end;
 $$;
 
-revoke all on function public.add_admin(uuid) from anon, authenticated;
+revoke all on function public.add_admin(uuid, text) from anon, authenticated;
 revoke all on function public.list_admins() from anon, authenticated;
+revoke all on function public.set_admin_role(uuid, text) from anon, authenticated;
 revoke all on function public.remove_admin(uuid) from anon, authenticated;
-grant execute on function public.add_admin(uuid) to authenticated;
+grant execute on function public.add_admin(uuid, text) to authenticated;
 grant execute on function public.list_admins() to authenticated;
+grant execute on function public.set_admin_role(uuid, text) to authenticated;
 grant execute on function public.remove_admin(uuid) to authenticated;
 
 
@@ -356,3 +428,95 @@ insert into public.code_groups (key, label, codes, sort_order) values
   ('business', 'Business Logic'  , '{"10287","11202","11385","D90001","D90003","D90031","D90039","D90047","D90048","D90065","D90066","D90068","D90069","D90084","D90091","D90084","D90096","D90079","909"}', 3),
   ('input', 'Input Validation', '{"742","3582","3836","4423","5649","5650","5658","10044","10395","10705","10782","10842","10962","11202","11222","10282","11270","11299","11501","11514","11515","11534","D90013","D90017","D90026","D90066","D90085","D90086","D90089","D90091","D90092","D90093","D90097","D90079","10731"}', 4)
 on conflict (key) do nothing;
+
+
+-- ============================================================================
+-- Portal Extension: license keys (added so superadmins can manage which keys
+-- activate the extension from the Admin Panel, instead of editing setup.js).
+--
+-- license_keys  the SHA-256 hashes of the license keys the setup page accepts.
+--               Only the hash is stored (never the plaintext), the same secrecy
+--               level as the old hard-coded list. The setup page hashes what the
+--               user types and checks it against the active hashes it has synced.
+--               Anyone with the publishable key can read the hash + active flag
+--               (the extension needs them to validate activation); the human-
+--               readable label is visible to signed-in admins only. Only
+--               SUPERADMINS can add / edit / remove rows; plain admins can view.
+-- ============================================================================
+
+create table if not exists public.license_keys (
+  id         uuid primary key default gen_random_uuid(),
+  label      text not null default '' check (char_length(label) <= 80),
+  key_hash   text not null unique check (key_hash ~ '^[0-9a-f]{64}$'),
+  active     boolean not null default true,
+  sort_order integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.license_keys enable row level security;
+
+-- The extension (anon) may read only the hash + active flag; signed-in admins
+-- read the whole row (incl. the label). Writes are limited to superadmins by
+-- the policies below.
+revoke all on public.license_keys from anon, authenticated;
+grant select (key_hash, active) on public.license_keys to anon;
+grant select on public.license_keys to authenticated;
+grant insert, update, delete on public.license_keys to authenticated;
+
+drop policy if exists "Anyone can read license keys" on public.license_keys;
+create policy "Anyone can read license keys"
+  on public.license_keys for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Superadmins can add license keys" on public.license_keys;
+create policy "Superadmins can add license keys"
+  on public.license_keys for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid()) and a.role = 'superadmin'));
+
+drop policy if exists "Superadmins can edit license keys" on public.license_keys;
+create policy "Superadmins can edit license keys"
+  on public.license_keys for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid()) and a.role = 'superadmin'))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid()) and a.role = 'superadmin'));
+
+drop policy if exists "Superadmins can remove license keys" on public.license_keys;
+create policy "Superadmins can remove license keys"
+  on public.license_keys for delete
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid()) and a.role = 'superadmin'));
+
+-- Seed the keys the extension shipped with (hashes only), so activation keeps
+-- working. These came from allowedLicenseHashes in js/setup.js. Re-running
+-- leaves existing rows untouched.
+insert into public.license_keys (label, key_hash, sort_order) values
+  ('APJTEAM', '9aa94e31e90dced542f3e540f8390df17ffde60d92aeafcf4b58a9173d4009df', 1),
+  ('APJ', 'a05e38e1e48ee2d80721d31777d46c9a83ab237295b839960608b033d642605b', 2),
+  ('EMEA', '7e3a78f9aa16d14453f363271db2973b903b3949684f0f4be5abba0d3f070460', 3),
+  ('NALA', '49d1b8b62184ec495253d77182ea0488b03dd6aa020db1d22aced7da02733f0c', 4),
+  ('AVALON', '20f5ef1259f6d3f7fe51b5bafac61af2082ad2e3321ac0919bf7ab8316c45e14', 5),
+  ('JMAYOR01', '3e5844bb153304013c902e36b8c9d19389e7266bd06be7f7f87b55a950936248', 6),
+  ('', 'bdf902f7a3e9da2a7cfc6fdad15810aa69e44f89fcb45d924f07ebacdc993148', 7),
+  ('', '1cae41978232cdf96cefaf6b907fe59d68bcc90d3d4e24bba779f0dac5701050', 8)
+on conflict (key_hash) do nothing;
+
+
+-- ============================================================================
+-- MAKE YOURSELF A SUPERADMIN (optional)
+--
+-- Re-running this file auto-promotes the earliest admin to superadmin when no
+-- superadmin exists, so you normally do not need this. To make a specific admin
+-- a superadmin, put their email below, select ONLY these two lines, and Run:
+--
+-- update public.admins set role = 'superadmin'
+-- where user_id = (select id from auth.users where email = 'admin@example.com');
+--
+-- To demote a superadmin back to a plain admin (never the last superadmin):
+--
+-- update public.admins set role = 'admin'
+-- where user_id = (select id from auth.users where email = 'admin@example.com');
+-- ============================================================================

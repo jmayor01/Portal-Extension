@@ -51,6 +51,9 @@
     <button class="nav-chip" type="button" role="tab" aria-selected="false" data-panel="user">
       <i class="fa fa-user" aria-hidden="true"></i><span>User</span>
     </button>
+    <button class="nav-chip" type="button" role="tab" aria-selected="false" data-panel="about">
+      <i class="fa fa-info-circle" aria-hidden="true"></i><span>About</span>
+    </button>
   </nav>
 
   <div id="saveCue" class="save-cue" role="status" aria-live="polite">
@@ -406,11 +409,23 @@
            FONT STYLE
            ================================================= -->
 
-      <div class="section-header">
-        Change Font Style
+      <div class="color-picker-header">
+        <div class="color-picker-title-area">
+          <div class="color-picker-title-icon">
+            <i class="fa fa-font"></i>
+          </div>
+          <div>
+            <div class="section-header">
+              Change Font Style
+            </div>
+            <div class="color-picker-subtitle">
+              Choose the typeface applied across the portal pages.
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="color-picker-container">
+      <div class="color-picker-container fontstyle-body">
 
         <div class="picker-row">
 
@@ -421,321 +436,97 @@
           <div class="input-group">
 
             <select id="fontSelector">
-
-  <!-- ==============================
-       DEFAULT / SYSTEM
-       ============================== -->
-
-  <option
-    value="Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif"
-  >
-    Default - Roboto
-  </option>
-
-  <option value="Arial, sans-serif">
-    Arial
-  </option>
-
-  <option value="Helvetica, Arial, sans-serif">
-    Helvetica
-  </option>
-
-  <option value="Verdana, sans-serif">
-    Verdana
-  </option>
-
-  <option value="Tahoma, sans-serif">
-    Tahoma
-  </option>
-
-  <option value="'Trebuchet MS', sans-serif">
-    Trebuchet MS
-  </option>
-
-  <option value="'Segoe UI', sans-serif">
-    Segoe UI
-  </option>
-
-  <option value="Calibri, Candara, sans-serif">
-    Calibri
-  </option>
-
-  <option value="'Century Gothic', CenturyGothic, sans-serif">
-    Century Gothic
-  </option>
-
-
-  <!-- ==============================
-       MODERN / GOOGLE-STYLE FONTS
-       ============================== -->
-
-  <option value="'Open Sans', sans-serif">
-    Open Sans
-  </option>
-
-  <option value="'Montserrat', sans-serif">
-    Montserrat
-  </option>
-
-  <option value="'Poppins', sans-serif">
-    Poppins
-  </option>
-
-  <option value="'Raleway', sans-serif">
-    Raleway
-  </option>
-
-  <option value="'Lato', sans-serif">
-    Lato
-  </option>
-
-  <option value="'Nunito', sans-serif">
-    Nunito
-  </option>
-
-  <option value="'Nunito Sans', sans-serif">
-    Nunito Sans
-  </option>
-
-  <option value="'Roboto Slab', serif">
-    Roboto Slab
-  </option>
-
-  <option value="'Roboto Condensed', sans-serif">
-    Roboto Condensed
-  </option>
-
-  <option value="'Roboto Mono', monospace">
-    Roboto Mono
-  </option>
-
-  <option value="'Inter', sans-serif">
-    Inter
-  </option>
-
-  <option value="'Ubuntu', sans-serif">
-    Ubuntu
-  </option>
-
-  <option value="'Noto Sans', sans-serif">
-    Noto Sans
-  </option>
-
-  <option value="'Fira Sans', sans-serif">
-    Fira Sans
-  </option>
-
-  <option value="'Work Sans', sans-serif">
-    Work Sans
-  </option>
-
-  <option value="'Source Sans 3', sans-serif">
-    Source Sans 3
-  </option>
-
-  <option value="'DM Sans', sans-serif">
-    DM Sans
-  </option>
-
-  <option value="'Manrope', sans-serif">
-    Manrope
-  </option>
-
-
-  <!-- ==============================
-       SERIF
-       ============================== -->
-
-  <option value="Georgia, serif">
-    Georgia
-  </option>
-
-  <option value="'Times New Roman', Times, serif">
-    Times New Roman
-  </option>
-
-  <option value="'Times', serif">
-    Times
-  </option>
-
-  <option value="'Garamond', serif">
-    Garamond
-  </option>
-
-  <option value="'Palatino Linotype', 'Book Antiqua', Palatino, serif">
-    Palatino
-  </option>
-
-  <option value="'Book Antiqua', Palatino, serif">
-    Book Antiqua
-  </option>
-
-  <option value="'Baskerville', 'Times New Roman', serif">
-    Baskerville
-  </option>
-
-  <option value="'Bodoni MT', Didot, serif">
-    Bodoni
-  </option>
-
-  <option value="'Cambria', Georgia, serif">
-    Cambria
-  </option>
-
-  <option value="'Constantia', Georgia, serif">
-    Constantia
-  </option>
-
-  <option value="'Merriweather', Georgia, serif">
-    Merriweather
-  </option>
-
-  <option value="'Playfair Display', Georgia, serif">
-    Playfair Display
-  </option>
-
-  <option value="'Libre Baskerville', Georgia, serif">
-    Libre Baskerville
-  </option>
-
-  <option value="'Cormorant Garamond', Georgia, serif">
-    Cormorant Garamond
-  </option>
-
-
-  <!-- ==============================
-       MONOSPACE / CODE
-       ============================== -->
-
-  <option
-    value="'Courier New', Courier, 'Lucida Sans Typewriter', monospace"
-  >
-    Courier New
-  </option>
-
-  <option value="'Lucida Console', Monaco, monospace">
-    Lucida Console
-  </option>
-
-  <option value="Consolas, 'Courier New', monospace">
-    Consolas
-  </option>
-
-  <option value="Monaco, Consolas, monospace">
-    Monaco
-  </option>
-
-  <option value="'Source Code Pro', monospace">
-    Source Code Pro
-  </option>
-
-  <option value="'Fira Code', monospace">
-    Fira Code
-  </option>
-
-  <option value="'JetBrains Mono', monospace">
-    JetBrains Mono
-  </option>
-
-
-  <!-- ==============================
-       DISPLAY / HEAVY
-       ============================== -->
-
-  <option value="Impact, sans-serif">
-    Impact
-  </option>
-
-  <option value="'Franklin Gothic Medium', Arial, sans-serif">
-    Franklin Gothic Medium
-  </option>
-
-  <option value="'Arial Black', Arial, sans-serif">
-    Arial Black
-  </option>
-
-  <option value="'Arial Narrow', Arial, sans-serif">
-    Arial Narrow
-  </option>
-
-  <option value="'Oswald', sans-serif">
-    Oswald
-  </option>
-
-  <option value="'Bebas Neue', sans-serif">
-    Bebas Neue
-  </option>
-
-  <option value="'Anton', sans-serif">
-    Anton
-  </option>
-
-  <option value="'Barlow Condensed', sans-serif">
-    Barlow Condensed
-  </option>
-
-
-  <!-- ==============================
-       HANDWRITING / CREATIVE
-       ============================== -->
-
-  <option value="'Comic Sans MS', cursive">
-    Comic Sans MS
-  </option>
-
-  <option value="'Pacifico', cursive">
-    Pacifico
-  </option>
-
-  <option value="'Dancing Script', cursive">
-    Dancing Script
-  </option>
-
-  <option value="'Caveat', cursive">
-    Caveat
-  </option>
-
-  <option value="'Lobster', cursive">
-    Lobster
-  </option>
-
-  <option value="'Satisfy', cursive">
-    Satisfy
-  </option>
-
-  <option value="'Great Vibes', cursive">
-    Great Vibes
-  </option>
-
-
-  <!-- ==============================
-       OTHER
-       ============================== -->
-
-  <option value="'Optima', 'Segoe UI', sans-serif">
-    Optima
-  </option>
-
-  <option value="'Gill Sans', 'Trebuchet MS', sans-serif">
-    Gill Sans
-  </option>
-
-  <option value="'Futura', 'Century Gothic', sans-serif">
-    Futura
-  </option>
-
-  <option value="'Copperplate', 'Copperplate Gothic Light', serif">
-    Copperplate
-  </option>
-
-  <option value="'Rockwell', 'Courier New', serif">
-    Rockwell
-  </option>
-
-  <option value="'Perpetua', Georgia, serif">
-    Perpetua
-  </option>
-
+  <optgroup label="System & Sans-serif">
+    <option style="font-family: Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif;" value="Roboto, 'Helvetica Neue', Helvetica, Arial, sans-serif">Default - Roboto</option>
+    <option style="font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;" value="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">System UI</option>
+    <option style="font-family: Arial, sans-serif;" value="Arial, sans-serif">Arial</option>
+    <option style="font-family: Helvetica, Arial, sans-serif;" value="Helvetica, Arial, sans-serif">Helvetica</option>
+    <option style="font-family: Verdana, Geneva, sans-serif;" value="Verdana, Geneva, sans-serif">Verdana</option>
+    <option style="font-family: Tahoma, sans-serif;" value="Tahoma, sans-serif">Tahoma</option>
+    <option style="font-family: 'Trebuchet MS', sans-serif;" value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+    <option style="font-family: 'Segoe UI', sans-serif;" value="'Segoe UI', sans-serif">Segoe UI</option>
+    <option style="font-family: Calibri, Candara, sans-serif;" value="Calibri, Candara, sans-serif">Calibri</option>
+    <option style="font-family: 'Century Gothic', CenturyGothic, sans-serif;" value="'Century Gothic', CenturyGothic, sans-serif">Century Gothic</option>
+    <option style="font-family: 'Gill Sans', 'Trebuchet MS', sans-serif;" value="'Gill Sans', 'Trebuchet MS', sans-serif">Gill Sans</option>
+    <option style="font-family: 'Optima', 'Segoe UI', sans-serif;" value="'Optima', 'Segoe UI', sans-serif">Optima</option>
+    <option style="font-family: 'Futura', 'Century Gothic', sans-serif;" value="'Futura', 'Century Gothic', sans-serif">Futura</option>
+  </optgroup>
+  <optgroup label="Modern web fonts">
+    <option style="font-family: 'Inter', sans-serif;" value="'Inter', sans-serif">Inter</option>
+    <option style="font-family: 'Open Sans', sans-serif;" value="'Open Sans', sans-serif">Open Sans</option>
+    <option style="font-family: 'Montserrat', sans-serif;" value="'Montserrat', sans-serif">Montserrat</option>
+    <option style="font-family: 'Poppins', sans-serif;" value="'Poppins', sans-serif">Poppins</option>
+    <option style="font-family: 'Raleway', sans-serif;" value="'Raleway', sans-serif">Raleway</option>
+    <option style="font-family: 'Lato', sans-serif;" value="'Lato', sans-serif">Lato</option>
+    <option style="font-family: 'Nunito', sans-serif;" value="'Nunito', sans-serif">Nunito</option>
+    <option style="font-family: 'Nunito Sans', sans-serif;" value="'Nunito Sans', sans-serif">Nunito Sans</option>
+    <option style="font-family: 'Work Sans', sans-serif;" value="'Work Sans', sans-serif">Work Sans</option>
+    <option style="font-family: 'DM Sans', sans-serif;" value="'DM Sans', sans-serif">DM Sans</option>
+    <option style="font-family: 'Manrope', sans-serif;" value="'Manrope', sans-serif">Manrope</option>
+    <option style="font-family: 'Source Sans 3', sans-serif;" value="'Source Sans 3', sans-serif">Source Sans 3</option>
+    <option style="font-family: 'Ubuntu', sans-serif;" value="'Ubuntu', sans-serif">Ubuntu</option>
+    <option style="font-family: 'Noto Sans', sans-serif;" value="'Noto Sans', sans-serif">Noto Sans</option>
+    <option style="font-family: 'Fira Sans', sans-serif;" value="'Fira Sans', sans-serif">Fira Sans</option>
+    <option style="font-family: 'Rubik', sans-serif;" value="'Rubik', sans-serif">Rubik</option>
+    <option style="font-family: 'Quicksand', sans-serif;" value="'Quicksand', sans-serif">Quicksand</option>
+    <option style="font-family: 'Josefin Sans', sans-serif;" value="'Josefin Sans', sans-serif">Josefin Sans</option>
+    <option style="font-family: 'Mulish', sans-serif;" value="'Mulish', sans-serif">Mulish</option>
+    <option style="font-family: 'Karla', sans-serif;" value="'Karla', sans-serif">Karla</option>
+    <option style="font-family: 'PT Sans', sans-serif;" value="'PT Sans', sans-serif">PT Sans</option>
+    <option style="font-family: 'IBM Plex Sans', sans-serif;" value="'IBM Plex Sans', sans-serif">IBM Plex Sans</option>
+  </optgroup>
+  <optgroup label="Serif">
+    <option style="font-family: Georgia, serif;" value="Georgia, serif">Georgia</option>
+    <option style="font-family: 'Times New Roman', Times, serif;" value="'Times New Roman', Times, serif">Times New Roman</option>
+    <option style="font-family: 'Garamond', serif;" value="'Garamond', serif">Garamond</option>
+    <option style="font-family: 'Palatino Linotype', 'Book Antiqua', Palatino, serif;" value="'Palatino Linotype', 'Book Antiqua', Palatino, serif">Palatino</option>
+    <option style="font-family: 'Book Antiqua', Palatino, serif;" value="'Book Antiqua', Palatino, serif">Book Antiqua</option>
+    <option style="font-family: 'Baskerville', 'Times New Roman', serif;" value="'Baskerville', 'Times New Roman', serif">Baskerville</option>
+    <option style="font-family: 'Cambria', Georgia, serif;" value="'Cambria', Georgia, serif">Cambria</option>
+    <option style="font-family: 'Constantia', Georgia, serif;" value="'Constantia', Georgia, serif">Constantia</option>
+    <option style="font-family: 'Merriweather', Georgia, serif;" value="'Merriweather', Georgia, serif">Merriweather</option>
+    <option style="font-family: 'Playfair Display', Georgia, serif;" value="'Playfair Display', Georgia, serif">Playfair Display</option>
+    <option style="font-family: 'Libre Baskerville', Georgia, serif;" value="'Libre Baskerville', Georgia, serif">Libre Baskerville</option>
+    <option style="font-family: 'Cormorant Garamond', Georgia, serif;" value="'Cormorant Garamond', Georgia, serif">Cormorant Garamond</option>
+    <option style="font-family: 'Roboto Slab', serif;" value="'Roboto Slab', serif">Roboto Slab</option>
+    <option style="font-family: 'PT Serif', Georgia, serif;" value="'PT Serif', Georgia, serif">PT Serif</option>
+    <option style="font-family: 'Zilla Slab', Georgia, serif;" value="'Zilla Slab', Georgia, serif">Zilla Slab</option>
+    <option style="font-family: 'Lora', Georgia, serif;" value="'Lora', Georgia, serif">Lora</option>
+  </optgroup>
+  <optgroup label="Monospace">
+    <option style="font-family: 'Roboto Mono', monospace;" value="'Roboto Mono', monospace">Roboto Mono</option>
+    <option style="font-family: Consolas, 'Courier New', monospace;" value="Consolas, 'Courier New', monospace">Consolas</option>
+    <option style="font-family: Monaco, Consolas, monospace;" value="Monaco, Consolas, monospace">Monaco</option>
+    <option style="font-family: 'Lucida Console', Monaco, monospace;" value="'Lucida Console', Monaco, monospace">Lucida Console</option>
+    <option style="font-family: 'Courier New', Courier, monospace;" value="'Courier New', Courier, monospace">Courier New</option>
+    <option style="font-family: 'Source Code Pro', monospace;" value="'Source Code Pro', monospace">Source Code Pro</option>
+    <option style="font-family: 'Fira Code', monospace;" value="'Fira Code', monospace">Fira Code</option>
+    <option style="font-family: 'JetBrains Mono', monospace;" value="'JetBrains Mono', monospace">JetBrains Mono</option>
+    <option style="font-family: 'IBM Plex Mono', monospace;" value="'IBM Plex Mono', monospace">IBM Plex Mono</option>
+    <option style="font-family: 'Space Mono', monospace;" value="'Space Mono', monospace">Space Mono</option>
+  </optgroup>
+  <optgroup label="Display & Condensed">
+    <option style="font-family: Impact, Haettenschweiler, sans-serif;" value="Impact, Haettenschweiler, sans-serif">Impact</option>
+    <option style="font-family: 'Arial Black', Arial, sans-serif;" value="'Arial Black', Arial, sans-serif">Arial Black</option>
+    <option style="font-family: 'Arial Narrow', Arial, sans-serif;" value="'Arial Narrow', Arial, sans-serif">Arial Narrow</option>
+    <option style="font-family: 'Franklin Gothic Medium', Arial, sans-serif;" value="'Franklin Gothic Medium', Arial, sans-serif">Franklin Gothic</option>
+    <option style="font-family: 'Oswald', sans-serif;" value="'Oswald', sans-serif">Oswald</option>
+    <option style="font-family: 'Bebas Neue', sans-serif;" value="'Bebas Neue', sans-serif">Bebas Neue</option>
+    <option style="font-family: 'Anton', sans-serif;" value="'Anton', sans-serif">Anton</option>
+    <option style="font-family: 'Barlow Condensed', sans-serif;" value="'Barlow Condensed', sans-serif">Barlow Condensed</option>
+    <option style="font-family: 'Roboto Condensed', sans-serif;" value="'Roboto Condensed', sans-serif">Roboto Condensed</option>
+    <option style="font-family: 'Archivo Narrow', sans-serif;" value="'Archivo Narrow', sans-serif">Archivo Narrow</option>
+  </optgroup>
+  <optgroup label="Handwriting & Creative">
+    <option style="font-family: 'Comic Sans MS', cursive;" value="'Comic Sans MS', cursive">Comic Sans MS</option>
+    <option style="font-family: 'Pacifico', cursive;" value="'Pacifico', cursive">Pacifico</option>
+    <option style="font-family: 'Dancing Script', cursive;" value="'Dancing Script', cursive">Dancing Script</option>
+    <option style="font-family: 'Caveat', cursive;" value="'Caveat', cursive">Caveat</option>
+    <option style="font-family: 'Lobster', cursive;" value="'Lobster', cursive">Lobster</option>
+    <option style="font-family: 'Satisfy', cursive;" value="'Satisfy', cursive">Satisfy</option>
+    <option style="font-family: 'Great Vibes', cursive;" value="'Great Vibes', cursive">Great Vibes</option>
+    <option style="font-family: 'Shadows Into Light', cursive;" value="'Shadows Into Light', cursive">Shadows Into Light</option>
+  </optgroup>
 </select>
 
           </div>
@@ -743,12 +534,12 @@
         </div>
 
 
-        <div class="picker-row">
-
+        <div class="font-preview-card">
+          <div class="font-preview-label">Live preview</div>
           <div id="textPreview">
-            This is a sample text.
+            <div class="font-preview-sample">This is a sample text.</div>
+            <div class="font-preview-pangram">The quick brown fox jumps over the lazy dog &middot; 1234567890</div>
           </div>
-
         </div>
 
       </div>
@@ -1815,6 +1606,50 @@
     </div>
     <!-- /panel-user -->
 
+    <!-- ===================================================
+         ABOUT / SYSTEM
+         =================================================== -->
+
+    <div id="panel-about" class="tab-panel" data-panel="about">
+
+      <!-- Updates -->
+      <div class="about-card">
+        <div class="about-card-head">
+          <div class="about-card-icon"><i class="fa fa-cloud-download"></i></div>
+          <div class="about-card-headtext">
+            <div class="section-header">Updates</div>
+            <div id="updater-status" class="about-card-sub"></div>
+          </div>
+        </div>
+        <div class="about-card-actions">
+          <button id="updater-now" type="button" class="about-btn about-btn-primary">
+            <i class="fa fa-download"></i><span>Update now</span>
+          </button>
+          <button id="updater-apply" type="button" class="about-btn about-btn-success" style="display: none;">
+            <i class="fa fa-refresh"></i><span>Reload to finish update</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Administration -->
+      <div class="about-card">
+        <div class="about-card-head">
+          <div class="about-card-icon about-card-icon-dark"><i class="fa fa-lock"></i></div>
+          <div class="about-card-headtext">
+            <div class="section-header">Administration</div>
+            <div class="about-card-sub">Manage task types, vulnerability groups, licenses and admin accounts.</div>
+          </div>
+        </div>
+        <div class="about-card-actions">
+          <button id="open-admin-panel" class="about-btn about-btn-dark">
+            <i class="fa fa-shield"></i><span>Open Admin Panel</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+    <!-- /panel-about -->
+
 
 
     <!-- ===================================================
@@ -1854,49 +1689,7 @@
 
   </div>
 
-  <!-- Updates: the user runs "git pull" in the repo folder, then clicks Reload -->
-  <div id="updater-panel" style="margin-top: 10px;">
-    <div id="updater-status" style="font-size: 12px;"></div>
-    <button id="updater-now" type="button" style="
-      margin-top: 6px;
-      padding: 8px 16px;
-      background: #0d6efd;
-      color: white;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
-    ">
-      ⬇️ Update now
-    </button>
-    <button id="updater-apply" type="button" style="
-      display: none;
-      margin-top: 6px;
-      padding: 8px 16px;
-      background: #198754;
-      color: white;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 13px;
-    ">
-      🔄 Reload to finish update
-    </button>
-  </div>
-
-  <!-- Add this wherever appropriate in your popup -->
-  <button id="open-admin-panel" style="
-    margin-top: 10px;
-    padding: 8px 16px;
-    background: #6c757d;
-    color: white;
-    border: none;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 13px;
-  ">
-    🔐 Admin Panel
-  </button>
+  <!-- Update + Admin controls now live in the About tab (inside .container). -->
 
   <!--
     FIXED: the click handler used to live in an inline <script>

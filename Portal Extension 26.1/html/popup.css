@@ -209,6 +209,15 @@ body {
   line-height: 1.2;
 }
 
+/* Version sits beside the title as a smaller, dimmer badge, not part of it. */
+.header h1 .ext-version {
+  font-size: 11px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.3px;
+  vertical-align: middle;
+}
+
 .header h4 {
   margin: 4px 0 0;
   font-size: 10px;

@@ -1638,6 +1638,68 @@ body.dark-mode .about-card-sub { color: #9aa8ba; }
 body.dark-mode .about-btn-dark { background: #2b3a4b; }
 body.dark-mode .about-btn-dark:hover { background: #35485c; }
 
+/* ===== About tab — User Guide (manual) ===== */
+.guide-card { padding-bottom: 8px; }
+.guide-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-top: 10px;
+  overflow: hidden;
+  background: var(--surface-card);
+}
+.guide-section > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 13px;
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink-900);
+  user-select: none;
+}
+.guide-section > summary::-webkit-details-marker { display: none; }
+.guide-section > summary > i {
+  flex: 0 0 auto;
+  width: 16px;
+  text-align: center;
+  color: var(--accent);
+  font-size: 13px;
+}
+.guide-section > summary::after {
+  content: "\203A";
+  margin-left: auto;
+  color: var(--ink-500);
+  font-size: 18px;
+  line-height: 1;
+  transform: rotate(90deg);
+  transition: transform 0.2s ease;
+}
+.guide-section[open] > summary::after { transform: rotate(-90deg); }
+.guide-section > summary:hover { background: var(--surface-sunken); }
+.guide-body { padding: 2px 13px 10px; }
+.guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border-top: 1px solid var(--surface-sunken);
+}
+.guide-item:first-child { border-top: none; }
+.guide-term { font-size: 12.5px; font-weight: 600; color: var(--ink-700); }
+.guide-desc { font-size: 12px; color: var(--ink-500); line-height: 1.45; }
+
+body.dark-mode .guide-section { background: #141f2a; border-color: #263543; }
+body.dark-mode .guide-section > summary { color: #e7eef5; }
+body.dark-mode .guide-section > summary:hover { background: #1b2834; }
+body.dark-mode .guide-section > summary > i { color: #6fb2f2; }
+body.dark-mode .guide-section > summary::after { color: #9aa8ba; }
+body.dark-mode .guide-item { border-top-color: #22303f; }
+body.dark-mode .guide-term { color: #c6d3e0; }
+body.dark-mode .guide-desc { color: #9aa8ba; }
+
 .disclosure-group {
   margin-top: 12px;
   display: flex;

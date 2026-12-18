@@ -112,6 +112,42 @@ async function signOut() {
   }
 }
 
+// Send a password-reset email via Supabase Auth. The public endpoint responds
+// 200 even for an unknown address (so it can't be used to probe which emails
+// exist). The emailed link opens in the user's browser and lands on the
+// Supabase project's configured redirect page, where they set a new password.
+async function sendPasswordRecovery(email) {
+  const response = await fetch(`${AUTH_URL}/recover`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ email }),
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error_description || data.msg || data.message || `Could not send the reset email (HTTP ${response.status}).`);
+  }
+}
+
+// Change the signed-in user's password. Needs a valid session; Supabase keeps
+// the current session valid and revokes the user's other sessions.
+async function changePassword(newPassword) {
+  const token = await getAccessToken();
+  const response = await fetch(`${AUTH_URL}/user`, {
+    method: "PUT",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error_description || data.msg || data.message || `Could not change the password (HTTP ${response.status}).`);
+  }
+  return data;
+}
+
 // ============================================================================
 // Database (PostgREST) requests as the signed-in admin
 // ============================================================================
@@ -244,6 +280,22 @@ document.addEventListener("DOMContentLoaded", () => {
   const logoutBtn = document.getElementById("logout-btn");
   const emailLabel = document.getElementById("admin-email-label");
 
+  // Forgot-password (recovery) + change-password elements
+  const forgotLink = document.getElementById("forgot-link");
+  const recoverForm = document.getElementById("recover-form");
+  const recoverEmail = document.getElementById("recover-email");
+  const recoverBtn = document.getElementById("recover-btn");
+  const recoverBack = document.getElementById("recover-back");
+  const recoverMsg = document.getElementById("recover-msg");
+  const changePwBtn = document.getElementById("change-pw-btn");
+  const cpwModal = document.getElementById("change-pw-modal");
+  const cpwCurrent = document.getElementById("cpw-current");
+  const cpwNew = document.getElementById("cpw-new");
+  const cpwConfirm = document.getElementById("cpw-confirm");
+  const cpwMsg = document.getElementById("cpw-msg");
+  const cpwSave = document.getElementById("cpw-save");
+  const cpwCancel = document.getElementById("cpw-cancel");
+
   // Role of the signed-in user: "superadmin" or "admin". Superadmin-only
   // controls are hidden with the .is-superadmin class on #app-section (CSS) and
   // guarded again server-side by RLS, so hiding them is convenience, not the
@@ -271,6 +323,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function showLogin(message = "") {
     appSection.classList.add("hidden");
     loginSection.classList.remove("hidden");
+    if (recoverForm) recoverForm.classList.add("hidden");
+    if (loginForm) loginForm.classList.remove("hidden");
     loginError.textContent = message;
   }
 
@@ -338,6 +392,82 @@ document.addEventListener("DOMContentLoaded", () => {
     await signOut();
     showLogin();
   });
+
+  // --- Forgot password (send recovery email) ---
+  function showRecoverForm(show) {
+    loginForm.classList.toggle("hidden", show);
+    recoverForm.classList.toggle("hidden", !show);
+    recoverMsg.textContent = "";
+    recoverMsg.classList.remove("ok");
+    if (show) { recoverEmail.value = emailInput.value.trim(); recoverEmail.focus(); }
+  }
+  if (forgotLink) forgotLink.addEventListener("click", () => showRecoverForm(true));
+  if (recoverBack) recoverBack.addEventListener("click", () => showRecoverForm(false));
+  if (recoverForm) {
+    recoverForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = recoverEmail.value.trim();
+      recoverMsg.classList.remove("ok");
+      if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        recoverMsg.textContent = "Please enter a valid email.";
+        return;
+      }
+      recoverBtn.disabled = true;
+      try {
+        await sendPasswordRecovery(email);
+        recoverMsg.textContent = "If an account exists for that email, a reset link is on its way. Open it in your browser to set a new password.";
+        recoverMsg.classList.add("ok");
+      } catch (err) {
+        recoverMsg.textContent = err.message;
+      } finally {
+        recoverBtn.disabled = false;
+      }
+    });
+  }
+
+  // --- Change password (while signed in) ---
+  function openChangePw(open) {
+    if (!cpwModal) return;
+    cpwModal.classList.toggle("hidden", !open);
+    cpwMsg.textContent = "";
+    cpwMsg.classList.remove("ok");
+    if (open) { cpwCurrent.value = ""; cpwNew.value = ""; cpwConfirm.value = ""; cpwCurrent.focus(); }
+  }
+  async function submitChangePw() {
+    const session = loadSession();
+    const email = session && session.email;
+    const cur = cpwCurrent.value, np = cpwNew.value, np2 = cpwConfirm.value;
+    cpwMsg.classList.remove("ok");
+    if (!email) { cpwMsg.textContent = "Your session ended. Please sign in again."; return; }
+    if (!cur) { cpwMsg.textContent = "Enter your current password."; return; }
+    if (np.length < 8) { cpwMsg.textContent = "New password must be at least 8 characters."; return; }
+    if (np !== np2) { cpwMsg.textContent = "The two new passwords do not match."; return; }
+    if (np === cur) { cpwMsg.textContent = "The new password must be different from the current one."; return; }
+    cpwSave.disabled = true;
+    try {
+      await signIn(email, cur);        // re-authenticate: confirms the current password
+      await changePassword(np);
+      cpwMsg.textContent = "Password updated.";
+      cpwMsg.classList.add("ok");
+      cpwCurrent.value = ""; cpwNew.value = ""; cpwConfirm.value = "";
+      setTimeout(() => openChangePw(false), 1200);
+    } catch (err) {
+      if (/invalid login credentials|invalid grant/i.test(err.message)) {
+        cpwMsg.textContent = "Current password is incorrect.";
+      } else {
+        cpwMsg.textContent = err.message;
+      }
+    } finally {
+      cpwSave.disabled = false;
+    }
+  }
+  if (changePwBtn) changePwBtn.addEventListener("click", () => openChangePw(true));
+  if (cpwCancel) cpwCancel.addEventListener("click", () => openChangePw(false));
+  if (cpwModal) cpwModal.addEventListener("click", (e) => { if (e.target === cpwModal) openChangePw(false); });
+  if (cpwSave) cpwSave.addEventListener("click", submitChangePw);
+  [cpwCurrent, cpwNew, cpwConfirm].forEach((el) =>
+    el && el.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); submitChangePw(); } }),
+  );
 
   // --- Tabs ---
   const tabs = Array.from(document.querySelectorAll(".tab"));

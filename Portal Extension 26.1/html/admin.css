@@ -228,3 +228,46 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
   .tabs { padding: 0 8px; overflow-x: auto; }
   .user-chip { max-width: 140px; }
 }
+
+/* ---------------- Inline link / recovery / change-password ---------------- */
+.link-inline {
+  display: inline-block;
+  background: none;
+  border: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 10px 2px 0;
+}
+.link-inline:hover { text-decoration: underline; }
+.form-error.ok { color: var(--success); }
+.recover-intro { margin: 0 0 18px; }
+
+/* ---------------- Modal ---------------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(16, 24, 40, .45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 28px;
+}
+.modal-card h2 { margin: 0 0 6px; font-size: 18px; }
+.modal-card .muted { margin: 0 0 18px; }
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 8px;
+}

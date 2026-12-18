@@ -1647,6 +1647,113 @@
         </div>
       </div>
 
+      <!-- User Guide / Manual -->
+      <div class="about-card guide-card">
+        <div class="about-card-head">
+          <div class="about-card-icon"><i class="fa fa-book"></i></div>
+          <div class="about-card-headtext">
+            <div class="section-header">User Guide</div>
+            <div class="about-card-sub">How every feature works. Tap a section to expand it.</div>
+          </div>
+        </div>
+
+        <details class="guide-section" open>
+          <summary><i class="fa fa-rocket"></i><span>Getting started</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Activation</span><span class="guide-desc">On first use, enter the license key your admin gave you on the setup page. The extension only runs on machines your admin has registered.</span></div>
+            <div class="guide-item"><span class="guide-term">Five tabs</span><span class="guide-desc">Tasks, Settings, Features, User and About. Switch between them with the bar near the top.</span></div>
+            <div class="guide-item"><span class="guide-term">Auto-save</span><span class="guide-desc">Everything you change saves on its own &mdash; there are no Save buttons. A small &ldquo;Saved&rdquo; note confirms each change.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-clipboard"></i><span>Tasks tab</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Today&rsquo;s Tasks</span><span class="guide-desc">Track your daily activities. Add Task inserts a row where you fill in Scan ID, Portal, Task Name, Status and Remarks.</span></div>
+            <div class="guide-item"><span class="guide-term">Copy / Save / Clear</span><span class="guide-desc">Copy the task list to the clipboard, save it for the day, or clear every task (you&rsquo;re asked to confirm first).</span></div>
+            <div class="guide-item"><span class="guide-term">Generate DTR</span><span class="guide-desc">Builds your Daily Task Report from the table, ready to paste into your report.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-sliders"></i><span>Settings tab</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Portal Accounts</span><span class="guide-desc">Store your username and password for each region (AMS, EMEA, SGP, APAC, EU). AutoLogin uses these to sign you in.</span></div>
+            <div class="guide-item"><span class="guide-term">Change Font Style</span><span class="guide-desc">Choose the typeface applied across the portal pages; the live preview shows how it looks before you commit.</span></div>
+            <div class="guide-item"><span class="guide-term">Color Picker per Task</span><span class="guide-desc">Pick the colour used for each task category. Each swatch has its own reset, and &ldquo;Reset Default Colors&rdquo; restores the admin defaults.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-th-large"></i><span>Features &mdash; Task Queue</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Display Portal Shortcuts</span><span class="guide-desc">Activates shortcuts to access different portal task queues.</span></div>
+            <div class="guide-item"><span class="guide-term">Filter by Assessment Type</span><span class="guide-desc">Activates Filter by Assessment Type on the page.</span></div>
+            <div class="guide-item"><span class="guide-term">Filter by Task Type</span><span class="guide-desc">Activates Filter by Task Type options on the page.</span></div>
+            <div class="guide-item"><span class="guide-term">Color Coded Task</span><span class="guide-desc">Activates colour coding for tasks on the page (uses your Color Picker colours).</span></div>
+            <div class="guide-item"><span class="guide-term">Priority Scan / Nearing SLA</span><span class="guide-desc">Highlights scans that are nearing or past the SLA.</span></div>
+            <div class="guide-item"><span class="guide-term">Blackout Window Highlight</span><span class="guide-desc">Highlights the blackout scanning window.</span></div>
+            <div class="guide-item"><span class="guide-term">Tester Names &amp; FOD Connect</span><span class="guide-desc">Shows the tester handling the scan and the FOD Connect status.</span></div>
+            <div class="guide-item"><span class="guide-term">Claimed Machine on Queue</span><span class="guide-desc">Shows the claimed virtual machine on the task queue.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-search"></i><span>Features &mdash; Scan Overview</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Scanning Window Conversion</span><span class="guide-desc">Displays a table that automatically converts the scan&rsquo;s scanning window.</span></div>
+            <div class="guide-item"><span class="guide-term">Notes in Original Format</span><span class="guide-desc">Displays all notes in their original form with proper spacing.</span></div>
+            <div class="guide-item"><span class="guide-term">Highlight Non-default Settings</span><span class="guide-desc">Highlights settings that differ from their default configuration.</span></div>
+            <div class="guide-item"><span class="guide-term">Copy Scan Name Button</span><span class="guide-desc">Adds a shortcut button to copy the whole scan name.</span></div>
+            <div class="guide-item"><span class="guide-term">Copy Credential Button</span><span class="guide-desc">Adds a shortcut button to copy the username and password under Forms Authentication Required.</span></div>
+            <div class="guide-item"><span class="guide-term">Dynamic Site URL Button</span><span class="guide-desc">Adds a shortcut to copy the Dynamic Site URL and domain URL, and to generate the URL regex.</span></div>
+            <div class="guide-item"><span class="guide-term">Scanner Assignment Button</span><span class="guide-desc">Adds a shortcut that navigates to the available or claimed machine.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-bug"></i><span>Features &mdash; Issues Tab</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Duplicate Highlight</span><span class="guide-desc">Highlights possible duplicate vulnerabilities on the Issues tab.</span></div>
+            <div class="guide-item"><span class="guide-term">Group by Manual Module</span><span class="guide-desc">Select &ldquo;Group by Check Name&rdquo; to highlight vulnerabilities by manual module type.</span></div>
+            <div class="guide-item"><span class="guide-term">Scrollbar on List</span><span class="guide-desc">Adds a scrollbar to the vulnerability list on the Issues tab.</span></div>
+            <div class="guide-item"><span class="guide-term">Out of Scope / Outdated</span><span class="guide-desc">Shows whether a checked vulnerability is out of scope or outdated.</span></div>
+            <div class="guide-item"><span class="guide-term">Stick Issues Navigations</span><span class="guide-desc">Fixes the Issues, Publisher and Filter bar to the top while scrolling.</span></div>
+            <div class="guide-item"><span class="guide-term">Issue Validation Detection</span><span class="guide-desc">Alerts you when issue validation is detected on the Issues tab.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-cubes"></i><span>Features &mdash; History, Tasks &amp; more</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Align History Logs</span><span class="guide-desc">Aligns the history logs table for better visibility.</span></div>
+            <div class="guide-item"><span class="guide-term">Check All Done Button</span><span class="guide-desc">Adds a button to tick every &ldquo;Done&rdquo; checkbox at once.</span></div>
+            <div class="guide-item"><span class="guide-term">Agent Notes Buttons</span><span class="guide-desc">Adds buttons to auto-generate Preparation, Handover, Monitor Completion and QA notes.</span></div>
+            <div class="guide-item"><span class="guide-term">Enable Dark Mode</span><span class="guide-desc">Switches the extension and portal pages to the dark theme.</span></div>
+            <div class="guide-item"><span class="guide-term">Hide Publish Scan Button</span><span class="guide-desc">Hides the Publish Scan button when a review task is assigned in the Tasks tab.</span></div>
+            <div class="guide-item"><span class="guide-term">Stick Navigation Bar</span><span class="guide-desc">Fixes the navigation bar to the top of the page while scrolling.</span></div>
+            <div class="guide-item"><span class="guide-term">AutoLogin</span><span class="guide-desc">Signs you in automatically using the Portal Accounts you saved in Settings.</span></div>
+            <div class="guide-item"><span class="guide-term">Enable / Disable All</span><span class="guide-desc">Buttons at the bottom of the Features tab turn every plugin on or off at once.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-user"></i><span>User tab</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Your details</span><span class="guide-desc">Enter your username, shift, full name, email and the scan location file path. These personalise your DTR and other generated output.</span></div>
+          </div>
+        </details>
+
+        <details class="guide-section">
+          <summary><i class="fa fa-info-circle"></i><span>About tab</span></summary>
+          <div class="guide-body">
+            <div class="guide-item"><span class="guide-term">Updates</span><span class="guide-desc">Click &ldquo;Update now&rdquo; to pull the latest version, then reload when prompted.</span></div>
+            <div class="guide-item"><span class="guide-term">Administration</span><span class="guide-desc">Opens the Admin Panel (admins only) to manage task types, vulnerability groups, licenses and admin accounts.</span></div>
+          </div>
+        </details>
+
+      </div>
+
     </div>
     <!-- /panel-about -->
 

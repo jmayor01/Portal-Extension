@@ -134,6 +134,33 @@ body {
   box-shadow: 0 3px 10px rgba(0, 60, 130, 0.25);
 }
 
+/* Dark-mode toggle for the extension popup itself (top-right of the header). */
+.theme-toggle {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.theme-toggle:hover { background: rgba(255, 255, 255, 0.3); transform: scale(1.06); }
+.theme-toggle:active { transform: scale(0.94); }
+.theme-toggle:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.75); outline-offset: 2px; }
+.theme-toggle i { font-size: 14px; }
+
 /* Subtle diagonal texture — a fine repeating hairline, not a gradient blob.
    Reads as a scan/security pattern rather than decoration for its own sake. */
 .header::before {
@@ -894,23 +921,27 @@ input[type="color"]::-webkit-color-swatch {
   outline-offset: 2px;
 }
 
-.color-config-buttons {
+/* Color Picker header: title on the left, Reset on the right. */
+.color-picker-header-row {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 14px;
-  margin-bottom: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
+.color-picker-header-row .color-picker-title-area { flex: 1 1 auto; min-width: 0; }
 
-/* Quiet, right-aligned reset that echoes the per-swatch reset icons instead of
-   a loud full-width primary block. */
-.color-config-buttons button {
+/* Quiet outline reset that echoes the per-swatch reset icons. */
+.color-reset-btn {
+  flex: 0 0 auto;
   width: auto;
   min-height: 0;
+  margin: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 8px 14px;
+  padding: 7px 12px;
 
   background: var(--surface-card);
   color: var(--accent);
@@ -918,39 +949,18 @@ input[type="color"]::-webkit-color-swatch {
   border-radius: var(--radius-md);
 
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
 
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
-
-.color-config-buttons button i { font-size: 12px; }
-
-.color-config-buttons button:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-}
-
-.color-config-buttons button:active {
-  transform: translateY(1px);
-}
-
-.color-config-buttons button:focus-visible {
-  outline: 2px solid rgba(0, 115, 231, 0.35);
-  outline-offset: 2px;
-}
-
-body.dark-mode .color-config-buttons button {
-  background: #141f2a;
-  border-color: #2f4256;
-  color: #6fb2f2;
-}
-
-body.dark-mode .color-config-buttons button:hover {
-  background: #15314c;
-  border-color: #3f74a0;
-}
+.color-reset-btn i { font-size: 12px; }
+.color-reset-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+.color-reset-btn:active { transform: translateY(1px); }
+.color-reset-btn:focus-visible { outline: 2px solid rgba(0, 115, 231, 0.35); outline-offset: 2px; }
+body.dark-mode .color-reset-btn { background: #141f2a; border-color: #2f4256; color: #6fb2f2; }
+body.dark-mode .color-reset-btn:hover { background: #15314c; border-color: #3f74a0; }
 
 
 /* =========================================================

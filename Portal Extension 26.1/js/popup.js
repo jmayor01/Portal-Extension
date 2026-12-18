@@ -164,7 +164,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // Sanity-check that every element popup.js depends on actually
   // exists in the DOM (unchanged from the original diagnostic list).
   const elements = [
-    "noteCheckbox", "resetcolorConfig",
+    "noteCheckbox", "resetcolorConfig", "themeToggle",
     "usernameInput", "shiftInput", "fullnameInput", "emailInput",
     "locationInput", "colorCodedTaskCheckbox", "filterbyAssessment",
     "filterbyCheckbox", "blackoutCheckbox", "prioCheckbox", "testersCheckbox",
@@ -185,6 +185,40 @@ document.addEventListener("DOMContentLoaded", function () {
       console.error(`Element with id "${id}" is missing.`);
     }
   });
+
+  // ============================================================
+  // POPUP THEME (dark mode for the extension UI itself)
+  // This is separate from the "Enable Dark Mode" plugin, which themes the
+  // portal pages. The first time, the popup follows that plugin's setting;
+  // afterwards it remembers its own choice in storage.popupDarkMode.
+  // ============================================================
+  (function setupPopupTheme() {
+    const toggle = document.getElementById("themeToggle");
+    function applyPopupTheme(dark) {
+      document.body.classList.toggle("dark-mode", !!dark);
+      if (!toggle) return;
+      const icon = toggle.querySelector("i");
+      if (icon) icon.className = dark ? "fa fa-sun-o" : "fa fa-moon-o";
+      toggle.setAttribute("aria-pressed", dark ? "true" : "false");
+      const label = dark ? "Switch to light mode" : "Switch to dark mode";
+      toggle.title = label;
+      toggle.setAttribute("aria-label", label);
+    }
+    chrome.storage.local.get(["popupDarkMode", "darkCheckboxEnabled"], (data) => {
+      const dark =
+        typeof data.popupDarkMode === "boolean"
+          ? data.popupDarkMode
+          : !!data.darkCheckboxEnabled;
+      applyPopupTheme(dark);
+    });
+    if (toggle) {
+      toggle.addEventListener("click", () => {
+        const dark = !document.body.classList.contains("dark-mode");
+        applyPopupTheme(dark);
+        chrome.storage.local.set({ popupDarkMode: dark });
+      });
+    }
+  })();
 
   function syncColorAndHex(pickerId, hexId) {
     const colorPicker = document.getElementById(pickerId);

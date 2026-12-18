@@ -30,6 +30,9 @@
        ===================================================== -->
 
   <div class="header">
+    <button id="themeToggle" class="theme-toggle" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+      <i class="fa fa-moon-o" aria-hidden="true"></i>
+    </button>
     <h1>Portal Extension Control <span class="ext-version"></span></h1>
     <h4>Core Application Security CE 26.9</h4>
   </div>
@@ -552,7 +555,7 @@
            COLOR PICKER PER TASK
            ================================================= -->
 
-     <div class="color-picker-header">
+     <div class="color-picker-header color-picker-header-row">
 
   <div class="color-picker-title-area">
 
@@ -572,6 +575,10 @@
 
   </div>
 
+  <button id="resetcolorConfig" class="color-reset-btn" type="button" title="Reset all task colours to the admin defaults">
+    <i class="fa fa-refresh"></i><span>Reset Default Colors</span>
+  </button>
+
 </div>
 
 
@@ -579,16 +586,6 @@
      list (js/task-types.js + Supabase sync). Admins manage the list itself
      in the Admin Panel. -->
 <div class="color-picker-container" id="colorPickerRows"></div>
-
-
-<div class="button-container color-config-buttons">
-
-  <button id="resetcolorConfig">
-    <i class="fa fa-refresh"></i>
-    <span>Reset Default Colors</span>
-  </button>
-
-</div>
 
 </div>
 

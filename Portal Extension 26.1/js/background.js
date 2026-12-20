@@ -274,7 +274,9 @@ function applyUpdate() {
 //                     still active, and returns the current portal sites.
 //
 // The answer is kept in chrome.storage.local:
-//   licenseCheck  { ok, reason, fingerprint, at }  read by LicenseGuard (auth.js)
+//   licenseCheck  { ok, reason, fingerprint }      read by LicenseGuard (auth.js);
+//                 rewritten only when the answer changes (licenseCheckedAt
+//                 holds the time of the last check)
 //   portalSites   [{ key, label, origin }]          read by PortalSites
 //   reportHeader  text an admin set for the popup's Daily Task Report
 // When the server cannot be reached the last answer is kept, so the
@@ -396,10 +398,20 @@ async function storeServerSettings(answer) {
   await chrome.storage.local.set({ reportHeader });
 }
 
+// Store the answer only when it changed. Every open portal tab watches
+// licenseCheck, so rewriting it on each 5-minute check would make them react
+// for nothing. The time of the last check is kept separately.
 async function recordLicenseCheck(ok, reason, fingerprint) {
-  const licenseCheck = { ok, reason: reason || null, fingerprint, at: Date.now() };
-  await chrome.storage.local.set({ licenseCheck });
-  return licenseCheck;
+  const licenseCheck = { ok, reason: reason || null, fingerprint };
+  const { licenseCheck: previous } = await chrome.storage.local.get("licenseCheck");
+  const changed =
+    !previous ||
+    previous.ok !== licenseCheck.ok ||
+    (previous.reason || null) !== licenseCheck.reason ||
+    previous.fingerprint !== licenseCheck.fingerprint;
+  if (changed) await chrome.storage.local.set({ licenseCheck });
+  await chrome.storage.local.set({ licenseCheckedAt: Date.now() });
+  return changed ? licenseCheck : previous;
 }
 
 // Called by the setup page with the SHA-256 of the license key.
@@ -469,7 +481,7 @@ function checkLicense() {
       return recordLicenseCheck(true, null, fingerprint);
     } catch (err) {
       console.warn("License check failed; keeping the last result:", err.message);
-      return data.licenseCheck || { ok: false, reason: "offline", fingerprint, at: 0 };
+      return data.licenseCheck || { ok: false, reason: "offline", fingerprint };
     }
   })().finally(() => {
     _licenseCheckInFlight = null;

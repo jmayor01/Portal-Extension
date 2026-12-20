@@ -874,19 +874,31 @@ function updatePage() {
 // banner and a prompt to activate.
 // ============================================================
 
-async function runIfLicensed() {
-  const licensed = await LicenseGuard.isLicensed();
+// The features add buttons, tabs and listeners to the page, so they must
+// start only once per page load. A later license change (an admin disables
+// the machine, then enables it again) only shows or hides the lock banner,
+// or starts the features if they never ran. Calls never overlap.
+let featuresStarted = false;
+let licenseRunQueue = Promise.resolve();
 
-  if (!licensed) {
-    LicenseGuard.showLockedBanner();
-    return;
-  }
+function runIfLicensed() {
+  licenseRunQueue = licenseRunQueue.then(async () => {
+    const licensed = await LicenseGuard.isLicensed();
 
-  const banner = document.getElementById("__pe-locked__");
-  if (banner) banner.remove();
+    if (!licensed) {
+      LicenseGuard.showLockedBanner();
+      return;
+    }
 
-  updatePage();
-  autoTaskLog();
+    const banner = document.getElementById("__pe-locked__");
+    if (banner) banner.remove();
+
+    if (featuresStarted) return;
+    featuresStarted = true;
+    updatePage();
+    autoTaskLog();
+  }).catch((err) => console.error("License check failed:", err));
+  return licenseRunQueue;
 }
 
 // Apply transformations when the content script is loaded

@@ -27,7 +27,7 @@ The list of authorized machines lives in a Supabase database (table `allowed_fin
 - Every extension downloads the list when it starts and every 5 minutes, and keeps the last copy so it keeps working offline.
 - The activation page downloads the latest list before checking, so a new user can activate as soon as an admin has added them.
 - So adding a fingerprint reaches everyone within about 5 minutes, and removing one revokes access within about 5 minutes.
-- `js/fingerprints.js` is now only a fallback, used until the first successful download.
+- `js/fingerprints.js` is intentionally empty: a machine is allowed only if it is enabled in the Admin Panel. A new install downloads the online list (on start-up and when the setup page opens) before it can be activated. `supabase/setup.sql` no longer seeds any fingerprints, so re-running it never brings deleted ones back.
 - Anyone with the extension can read the list (the entries are hashes of random install IDs); only admins can change it. The database itself enforces this, not the extension.
 
 ### Enforcement

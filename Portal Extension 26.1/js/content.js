@@ -19,27 +19,94 @@ function handleAutoRefresh() {
 // ============================================================
 // FONT STYLE
 // Applies the saved font family to the FoD admin pages.
+//
+// One <style> element does the work, so text that the portal loads
+// later (lists, modals, grids) and text inside <span>s gets the font
+// too. Web fonts are loaded from the extension's own /fonts folder
+// (see js/font-catalog.js): the portal does not need internet access
+// to Google Fonts and its Content-Security-Policy does not block them.
+// Icon fonts are left alone, or their icons would turn into letters.
 // ============================================================
 
-function changeFont() {
-  chrome.storage.local.get(["fonstylepage"], (data) => {
-    if (data.fonstylepage) {
-      const currentUrl = window.location.href;
-      const urlPattern = /^https:\/\/admin\..*\.fortify\.com.*/;
+const FONT_STYLE_ID = "pe-font-override";
+const DEFAULT_FONT_KEY = "roboto,helveticaneue,helvetica,arial,sans-serif";
+const FONT_ICON_EXCLUDES = [
+  "i", "svg", "svg *",
+  ".fa", ".fas", ".far", ".fab", ".fal", ".fad",
+  '[class^="fa-"]', '[class*=" fa-"]',
+  ".bi", '[class^="bi-"]', '[class*=" bi-"]',
+  ".glyphicon", ".k-icon", ".k-svg-icon", '[class*="k-i-"]',
+  ".material-icons", ".material-symbols-outlined",
+  '[class*="icon"]',
+  '[id^="__fod"]', '[id^="__fod"] *',
+].join(", ");
 
-      if (urlPattern.test(currentUrl)) {
-        try {
-          var stylefont = data.fonstylepage;
-          document
-            .querySelectorAll("body *:not(i):not(span)")
-            .forEach((element) => {
-              element.style.fontFamily = stylefont;
-            });
-        } catch (error) {
-          console.error("Error processing changeFont function:", error);
-        }
-      }
+function fontStackKey(stack) {
+  return String(stack || "").toLowerCase().replace(/["'\s]/g, "");
+}
+
+function fontStackFamilies(stack) {
+  return String(stack || "")
+    .split(",")
+    .map((f) => f.trim().replace(/^["']|["']$/g, ""))
+    .filter(Boolean);
+}
+
+function buildFontCss(stack) {
+  const faces = typeof PE_FONT_FACES === "object" ? PE_FONT_FACES : {};
+  const rules = [];
+  fontStackFamilies(stack).forEach((family) => {
+    (faces[family] || []).forEach((face) => {
+      rules.push(
+        `@font-face { font-family: "${family}"; ` +
+          `src: url("${chrome.runtime.getURL(face.file)}") format("woff2"); ` +
+          `font-weight: ${face.weight}; font-style: normal; font-display: swap; }`,
+      );
+    });
+  });
+  // Stored values come only from the popup's list, but keep anything
+  // that could close the rule out of the stylesheet all the same.
+  const safeStack = String(stack).replace(/[;{}<>\\]/g, "");
+  rules.push(
+    `body, body *:not(:is(${FONT_ICON_EXCLUDES})) { font-family: ${safeStack} !important; }`,
+  );
+  return rules.join("\n");
+}
+
+function applyFont(stack) {
+  let style = document.getElementById(FONT_STYLE_ID);
+  // The default is the portal's own look: take nothing over.
+  if (!stack || fontStackKey(stack) === DEFAULT_FONT_KEY) {
+    if (style) style.remove();
+    return;
+  }
+  if (!style) {
+    style = document.createElement("style");
+    style.id = FONT_STYLE_ID;
+    (document.head || document.documentElement).appendChild(style);
+  }
+  const css = buildFontCss(stack);
+  if (style.textContent !== css) style.textContent = css;
+}
+
+function changeFont() {
+  if (!/^https:\/\/admin\..*\.fortify\.com/.test(window.location.href)) return;
+  chrome.storage.local.get(["fonstylepage"], (data) => {
+    try {
+      applyFont(data.fonstylepage);
+    } catch (error) {
+      console.error("Error processing changeFont function:", error);
     }
+  });
+}
+
+// A new choice in the popup shows at once, without waiting for a reload.
+// Only once updatePage() has run, i.e. on a licensed machine.
+let fontAppliedOnce = false;
+if (chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local" || !changes.fonstylepage || !fontAppliedOnce) return;
+    changeFont();
   });
 }
 
@@ -896,6 +963,7 @@ function updatePage() {
       if (data.noteCheckboxEnabled) noteCheckbox();
     },
   );
+  fontAppliedOnce = true;
   changeFont();
   handleAutoRefresh();
 }

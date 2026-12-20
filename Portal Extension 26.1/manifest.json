@@ -44,6 +44,7 @@
         "js/task-types.js",  
         "js/code-groups.js",
         "js/auth.js",
+        "js/font-catalog.js",
         "js/content.js",
         "js/asset/history.js",
         "js/asset/issues.js",
@@ -53,6 +54,19 @@
         "js/asset/agent.js"
       ],
       "run_at": "document_idle"
+    }
+  ],
+  
+  "web_accessible_resources": [
+    {
+      "resources": ["fonts/*.woff2"],
+      "matches": [
+        "https://admin.ams.fortify.com/*",
+        "https://admin.eu.fortify.com/*",
+        "https://admin.emea.fortify.com/*",
+        "https://admin.apac.fortify.com/*",
+        "https://admin.sgp.fortify.com/*"
+      ]
     }
   ],
   

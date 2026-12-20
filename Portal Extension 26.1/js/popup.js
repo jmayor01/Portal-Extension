@@ -430,8 +430,17 @@ document.addEventListener("DOMContentLoaded", function () {
 
     chrome.storage.local.get(storageKeys, (data) => {
       // Font style
-      document.getElementById("fontSelector").value =
-        data.fonstylepage || DEFAULT_FONT_STACK;
+      // Match the saved stack to an option even if its quoting differs; a
+      // font no longer offered (e.g. Mac-only ones) shows as the default.
+      var fontSelEl = document.getElementById("fontSelector");
+      var fontKey = function (v) {
+        return String(v || "").toLowerCase().replace(/["'\s]/g, "");
+      };
+      var savedKey = fontKey(data.fonstylepage || DEFAULT_FONT_STACK);
+      var fontMatch = Array.prototype.find.call(fontSelEl.options, function (o) {
+        return fontKey(o.value) === savedKey;
+      });
+      fontSelEl.value = fontMatch ? fontMatch.value : fontSelEl.options[0].value;
 
       // Task colours are rendered dynamically — see setupColorPicker().
 

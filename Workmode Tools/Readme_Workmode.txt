@@ -1,0 +1,5 @@
+- Clear manual proxy and reset to default settings.
+- Open and clear hosts file entries
+- Launch regular expression
+- Launch Burp Pro
+- Launch Web inspect

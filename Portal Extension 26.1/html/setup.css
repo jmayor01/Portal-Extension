@@ -89,7 +89,8 @@ label {
   margin-bottom: -12px;
 }
 
-input[type="password"] {
+input[type="password"],
+input.pw-field {
   width: 100%;
   padding: 14px 16px;
   border: 2px solid #e0e0e0;
@@ -100,14 +101,16 @@ input[type="password"] {
   background-color: #f9f9f9;
 }
 
-input[type="password"]:focus {
+input[type="password"]:focus,
+input.pw-field:focus {
   outline: none;
   border-color: #667eea;
   background-color: #ffffff;
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
 }
 
-input[type="password"]::placeholder {
+input[type="password"]::placeholder,
+input.pw-field::placeholder {
   color: #aaa;
   font-style: italic;
 }
@@ -288,7 +291,8 @@ button:focus-visible {
 
 /* High contrast mode support */
 @media (prefers-contrast: high) {
-  input[type="password"] {
+  input[type="password"],
+  input.pw-field {
     border-width: 3px;
   }
 

@@ -431,7 +431,10 @@ document.addEventListener("DOMContentLoaded", () => {
     cpwModal.classList.toggle("hidden", !open);
     cpwMsg.textContent = "";
     cpwMsg.classList.remove("ok");
-    if (open) { cpwCurrent.value = ""; cpwNew.value = ""; cpwConfirm.value = ""; cpwCurrent.focus(); }
+    if (open) {
+      if (window.PasswordToggle) PasswordToggle.hideAll(cpwModal);
+      cpwCurrent.value = ""; cpwNew.value = ""; cpwConfirm.value = ""; cpwCurrent.focus();
+    }
   }
   async function submitChangePw() {
     const session = loadSession();
@@ -1074,6 +1077,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       await api("rpc/add_admin", { method: "POST", body: { target: id, new_role: role }, prefer: "return=minimal" });
       adminNewEmail.value = ""; adminNewPass.value = ""; adminNewPass2.value = "";
+      if (window.PasswordToggle) PasswordToggle.hideAll(document.getElementById("panel-admins"));
       if (adminNewRole) adminNewRole.value = "admin";
       const roleLabel = role === "superadmin" ? "Superadmin" : "Admin";
       const note = confirmed ? "" : " If your project requires email confirmation, they must confirm via the emailed link before signing in.";

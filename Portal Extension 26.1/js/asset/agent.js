@@ -217,7 +217,7 @@ function agentCheckbox() {
         };
 
         bindNoteButton("prepnote", async () => {
-          const note = buildNote("prep", noteData);
+          const note = await buildNote("prep", noteData);
           await copyToClipboard(note);
           console.log(note);
           showAgentToast("Preparation notes copied to clipboard.", "success");
@@ -226,7 +226,7 @@ function agentCheckbox() {
         });
 
         bindNoteButton("handnote", async () => {
-          const note = buildNote("handover", noteData);
+          const note = await buildNote("handover", noteData);
           await copyToClipboard(note);
           console.log(note);
           showAgentToast("Handover notes copied to clipboard.", "success");
@@ -235,7 +235,7 @@ function agentCheckbox() {
         });
 
         bindNoteButton("completenote", async () => {
-          const note = buildNote("complete", noteData);
+          const note = await buildNote("complete", noteData);
           await copyToClipboard(note);
           console.log(note);
           showAgentToast("Complete notes copied to clipboard.", "success");
@@ -244,7 +244,7 @@ function agentCheckbox() {
         });
 
         bindNoteButton("qanote", async () => {
-          const note = buildNote("qa1", noteData);
+          const note = await buildNote("qa1", noteData);
           await copyToClipboard(note);
           console.log(note);
           showAgentToast("QA1 notes copied to clipboard.", "success");
@@ -263,151 +263,30 @@ function agentCheckbox() {
 
 /* =========================
    NOTE TEMPLATES
+   The text of each note is editable by admins and superadmins in the
+   Admin Panel ("Note Templates" tab). background.js keeps the latest
+   copy in chrome.storage.local (noteTemplatesList); the bundled
+   DEFAULT_NOTE_TEMPLATES (js/note-templates.js) is the fallback.
 ========================= */
 
-const COMMON_SCAN_FIELDS = [
-  ({ username, shift, currentDate }) =>
-    `[${username} | ${shift} Shift | ${currentDate}]`,
-  ({ stat }) => `Status (Running/Paused/Complete): ${stat}`,
-  ({ vmname }) => vmname,
-  ({ vm }) => `Machine: ${vm}`,
-  ({ policy }) => `Scan Policy used (Standard/Passive): ${policy} Policy`,
-  ({ SLA }) => `FOD Elapsed Time: ${SLA}`,
-  ({ duration }) => `WI Duration: ${duration}`,
-];
+function getNoteTemplateBody(templateName) {
+  const bundled = (typeof DEFAULT_NOTE_TEMPLATES !== "undefined" && DEFAULT_NOTE_TEMPLATES) || [];
+  const fallback = bundled.find((t) => t.key === templateName);
+  return new Promise((resolve) => {
+    chrome.storage.local.get(["noteTemplatesList"], (data) => {
+      const list = Array.isArray(data && data.noteTemplatesList) ? data.noteTemplatesList : [];
+      const live = list.find((t) => t && t.key === templateName && typeof t.body === "string" && t.body.trim());
+      resolve(live ? live.body : fallback ? fallback.body : null);
+    });
+  });
+}
 
-const COMMON_ERROR_FIELDS = [
-  () => `Scan effecting Scan Log Errors: `,
-  ({ crawlc }) => crawlc,
-  ({ auditc }) => auditc,
-  ({ smartc }) => smartc,
-];
-
-const COMMON_TRAFFIC_FIELDS = [
-  ({ attacksent }) => `Attacks Sent: ${attacksent}`,
-  ({ totalrequest }) => `Total Requests: ${totalrequest}`,
-  ({ failedreq }) => `Failed Requests: ${failedreq}`,
-  ({ logout }) => `Logouts: ${logout}`,
-  ({ macro }) => `Macro Playbacks: ${macro}`,
-];
-
-const NOTE_TEMPLATES = {
-  prep: {
-    title: "Preparation and Setup",
-    fields: [
-      ...COMMON_SCAN_FIELDS,
-      () => `Scan ID:`,
-      ({ restrictToDirectory }) =>
-        `Tree Restricted to Directory (Y/N): ${restrictToDirectory}`,
-      ({ allowFormSubmissions }) =>
-        `Allow form submission during crawl (Y/N): ${allowFormSubmissions}`,
-      ({ generateunique }) =>
-        `Generate unique authentication (Y/N): ${generateunique}`,
-      () => `Added custom 404's or 500's: N/A`,
-      () => `Added Exclusion/Sampling Regex: N/A`,
-      () => `Network Authentication:, Proxy or VPN (Y/N): N`,
-      () => `Credential used: `,
-      ({ loginmacro }) => `Login Macro(Y/N): ${loginmacro}`,
-      () => `Does the application allow concurrent sessions (Y/N): `,
-      ...COMMON_ERROR_FIELDS,
-      ...COMMON_TRAFFIC_FIELDS,
-      () => `Others:`,
-    ],
-  },
-
-  handover: {
-    title: "HANDOVER",
-    fields: [
-      ...COMMON_SCAN_FIELDS,
-      ({ scanid }) => `Scan ID: ${scanid}`,
-      ({ restrictToDirectory }) =>
-        `Tree Restricted to Directory (Y/N): ${restrictToDirectory}`,
-      ({ allowFormSubmissions }) =>
-        `Allow form submission during crawl (Y/N): ${allowFormSubmissions}`,
-      ({ generateunique }) =>
-        `Generate unique authentication (Y/N): ${generateunique}`,
-      () => `Added custom 404's or 500's: N/A`,
-      () => `Added Exclusion/Sampling Regex: N/A`,
-      () => `Account locked out (Traffic Monitor)(Y/N): N`,
-      () => `Protected Pages in tree (Y/N): `,
-      ...COMMON_ERROR_FIELDS,
-      ...COMMON_TRAFFIC_FIELDS,
-    ],
-  },
-
-  complete: {
-    title: "COMPLETED",
-    fields: [
-      ...COMMON_SCAN_FIELDS,
-      ({ scanid }) => `Scan ID:${scanid}`,
-      ({ restrictToDirectory }) =>
-        `Tree Restricted to Directory (Y/N): ${restrictToDirectory}`,
-      ({ allowFormSubmissions }) =>
-        `Allow form submission during crawl (Y/N): ${allowFormSubmissions}`,
-      ({ generateunique }) =>
-        `Generate unique authentication (Y/N): ${generateunique}`,
-      () => `Added custom 404's or 500's: N/A`,
-      () => `Added Exclusion/Sampling Regex: N/A`,
-      () => `Credentials:`,
-      () => `Account locked out (Traffic Monitor)(Y/N): N`,
-      () => `Protected Pages in tree (Y/N): `,
-      ...COMMON_ERROR_FIELDS,
-      ...COMMON_TRAFFIC_FIELDS,
-      // FLAGGED: these two fields render as two separate lines
-      // ("Backup Scan file Location: " followed by the value on
-      // its own line below) because buildNote() puts one line
-      // per field. Every other label+value pair in these
-      // templates is built as a single field, e.g.
-      // `Scan ID: ${scanid}` above — and the first field here
-      // destructures `location` but never uses it, which is a
-      // strong sign this was meant to be one field:
-      // ({ location }) => `Backup Scan file Location: ${location}`,
-      // Left exactly as originally written since merging it
-      // changes the generated note text — flagging rather than
-      // changing.
-      ({ location }) => `Backup Scan file Location: `,
-      ({ location }) => location,
-      () => `Reminders:`,
-      () => `-completed`,
-    ],
-  },
-
-  qa1: {
-    title: "QA1",
-    fields: [
-      // Identical to COMMON_SCAN_FIELDS[0] — reused instead of
-      // duplicating the same arrow function body.
-      COMMON_SCAN_FIELDS[0],
-      () => `WI Scan Owner : `,
-      () => `Wi Scan Owner Shift : `,
-      () => `Status: QA 1 COMPLETED`,
-      ({ SLA }) => `SLA Timer Elapsed: ${SLA}`,
-      () => `Vuln Count:`,
-      ({ critical }) => `Critical - ${critical}`,
-      ({ high }) => `High - ${high}`,
-      ({ medium }) => `Medium - ${medium}`,
-      ({ low }) => `Low - ${low}`,
-      ({ info }) => `Info - ${info}`,
-      ({ bestpractice }) => `BP - ${bestpractice}`,
-      () => `FP - 0`,
-    ],
-  },
-};
-
-function buildNote(templateName, data) {
-  const template = NOTE_TEMPLATES[templateName];
-  if (!template) {
+async function buildNote(templateName, data) {
+  const body = await getNoteTemplateBody(templateName);
+  if (body == null) {
     throw new Error(`Template "${templateName}" not found.`);
   }
-
-  const lines = [template.title];
-
-  for (const field of template.fields) {
-    const value = field(data);
-    lines.push(value == null ? "" : String(value));
-  }
-
-  return lines.join("\n");
+  return renderNoteTemplate(body, data);
 }
 
 /* =========================

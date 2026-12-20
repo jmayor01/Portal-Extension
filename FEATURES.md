@@ -140,7 +140,7 @@ Username, Shift, Full Name, Email, and a scan-file save location — used by the
 
 | Setting | What it does |
 |---|---|
-| **Add Generate Preparation/Handover/Monitor Completion/QA notes Button** | Adds four buttons ("Generate Prep/Handover/Complete/QA1 Notes"). Each one pulls the scan's live data (status, duration, SLA, traffic stats, vulnerability counts, scan settings, assigned VM, event log scan ID, etc. — fetched from related pages in the background), formats it into a ready-to-paste note using your saved Username/Shift/Location, copies it to the clipboard, and shows a confirmation toast. After copying one note, the buttons regenerate for the next stage. |
+| **Add Generate Preparation/Handover/Monitor Completion/QA notes Button** | Adds four buttons ("Generate Prep/Handover/Complete/QA1 Notes"). Each one pulls the scan's live data (status, duration, SLA, traffic stats, vulnerability counts, scan settings, assigned VM, event log scan ID, etc. — fetched from related pages in the background), formats it into a ready-to-paste note using your saved Username/Shift/Location, copies it to the clipboard, and shows a confirmation toast. After copying one note, the buttons regenerate for the next stage. The text of each note is editable by admins and superadmins in the Admin Panel's **Note Templates** tab. |
 
 ---
 

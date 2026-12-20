@@ -51,6 +51,7 @@
         "js/asset/overview.js",
         "js/asset/queue.js",
         "js/asset/tasks.js",
+        "js/note-templates.js",
         "js/asset/agent.js"
       ],
       "run_at": "document_idle"

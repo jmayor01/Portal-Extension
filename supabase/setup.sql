@@ -520,3 +520,172 @@ on conflict (key_hash) do nothing;
 -- update public.admins set role = 'admin'
 -- where user_id = (select id from auth.users where email = 'admin@example.com');
 -- ============================================================================
+
+
+-- ============================================================================
+-- Portal Extension: note templates (added so admins can edit the text of the
+-- "Generate Preparation / Handover / Monitor Completion / QA notes" buttons on
+-- the Agent Detail page from the Admin Panel).
+--
+-- note_templates  one row per note button. body is plain text; {placeholder}
+--                 tokens such as {username} or {SLA} are filled in from the
+--                 scan when the note is generated (the list is in
+--                 js/note-templates.js). Anyone with the publishable key can
+--                 READ it; admins AND superadmins can EDIT it. The four rows are
+--                 fixed (one per button), so there is no delete from the panel.
+-- ============================================================================
+
+create table if not exists public.note_templates (
+  key        text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
+  name       text not null check (char_length(name) between 1 and 80),
+  body       text not null check (char_length(body) between 1 and 10000),
+  sort_order integer not null default 0,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.note_templates enable row level security;
+
+-- Read for everyone; add/edit for signed-in users, limited to admins below.
+revoke all on public.note_templates from anon, authenticated;
+grant select on public.note_templates to anon, authenticated;
+grant insert, update on public.note_templates to authenticated;
+
+drop policy if exists "Anyone can read note templates" on public.note_templates;
+create policy "Anyone can read note templates"
+  on public.note_templates for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Admins can add note templates" on public.note_templates;
+create policy "Admins can add note templates"
+  on public.note_templates for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit note templates" on public.note_templates;
+create policy "Admins can edit note templates"
+  on public.note_templates for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+-- Stamp every edit with its time and author, whatever the client sends.
+create or replace function public.note_templates_touch()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  return new;
+end;
+$$;
+
+drop trigger if exists note_templates_touch on public.note_templates;
+create trigger note_templates_touch
+  before update on public.note_templates
+  for each row execute function public.note_templates_touch();
+
+-- Seed the four notes exactly as the extension generated them before they
+-- became editable. Re-running leaves edited rows untouched.
+insert into public.note_templates (key, name, body, sort_order) values
+  ('prep', 'Preparation Notes', $note$Preparation and Setup
+[{username} | {shift} Shift | {currentDate}]
+Status (Running/Paused/Complete): {stat}
+{vmname}
+Machine: {vm}
+Scan Policy used (Standard/Passive): {policy} Policy
+FOD Elapsed Time: {SLA}
+WI Duration: {duration}
+Scan ID:
+Tree Restricted to Directory (Y/N): {restrictToDirectory}
+Allow form submission during crawl (Y/N): {allowFormSubmissions}
+Generate unique authentication (Y/N): {generateunique}
+Added custom 404's or 500's: N/A
+Added Exclusion/Sampling Regex: N/A
+Network Authentication:, Proxy or VPN (Y/N): N
+Credential used: 
+Login Macro(Y/N): {loginmacro}
+Does the application allow concurrent sessions (Y/N): 
+Scan effecting Scan Log Errors: 
+{crawlc}
+{auditc}
+{smartc}
+Attacks Sent: {attacksent}
+Total Requests: {totalrequest}
+Failed Requests: {failedreq}
+Logouts: {logout}
+Macro Playbacks: {macro}
+Others:$note$, 1),
+  ('handover', 'Handover Notes', $note$HANDOVER
+[{username} | {shift} Shift | {currentDate}]
+Status (Running/Paused/Complete): {stat}
+{vmname}
+Machine: {vm}
+Scan Policy used (Standard/Passive): {policy} Policy
+FOD Elapsed Time: {SLA}
+WI Duration: {duration}
+Scan ID: {scanid}
+Tree Restricted to Directory (Y/N): {restrictToDirectory}
+Allow form submission during crawl (Y/N): {allowFormSubmissions}
+Generate unique authentication (Y/N): {generateunique}
+Added custom 404's or 500's: N/A
+Added Exclusion/Sampling Regex: N/A
+Account locked out (Traffic Monitor)(Y/N): N
+Protected Pages in tree (Y/N): 
+Scan effecting Scan Log Errors: 
+{crawlc}
+{auditc}
+{smartc}
+Attacks Sent: {attacksent}
+Total Requests: {totalrequest}
+Failed Requests: {failedreq}
+Logouts: {logout}
+Macro Playbacks: {macro}$note$, 2),
+  ('complete', 'Monitor Completion Notes', $note$COMPLETED
+[{username} | {shift} Shift | {currentDate}]
+Status (Running/Paused/Complete): {stat}
+{vmname}
+Machine: {vm}
+Scan Policy used (Standard/Passive): {policy} Policy
+FOD Elapsed Time: {SLA}
+WI Duration: {duration}
+Scan ID:{scanid}
+Tree Restricted to Directory (Y/N): {restrictToDirectory}
+Allow form submission during crawl (Y/N): {allowFormSubmissions}
+Generate unique authentication (Y/N): {generateunique}
+Added custom 404's or 500's: N/A
+Added Exclusion/Sampling Regex: N/A
+Credentials:
+Account locked out (Traffic Monitor)(Y/N): N
+Protected Pages in tree (Y/N): 
+Scan effecting Scan Log Errors: 
+{crawlc}
+{auditc}
+{smartc}
+Attacks Sent: {attacksent}
+Total Requests: {totalrequest}
+Failed Requests: {failedreq}
+Logouts: {logout}
+Macro Playbacks: {macro}
+Backup Scan file Location: 
+{location}
+Reminders:
+-completed$note$, 3),
+  ('qa1', 'QA1 Notes', $note$QA1
+[{username} | {shift} Shift | {currentDate}]
+WI Scan Owner : 
+Wi Scan Owner Shift : 
+Status: QA 1 COMPLETED
+SLA Timer Elapsed: {SLA}
+Vuln Count:
+Critical - {critical}
+High - {high}
+Medium - {medium}
+Low - {low}
+Info - {info}
+BP - {bestpractice}
+FP - 0$note$, 4)
+on conflict (key) do nothing;

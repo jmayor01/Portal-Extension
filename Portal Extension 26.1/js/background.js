@@ -487,6 +487,72 @@ chrome.alarms.get(CODE_GROUPS_SYNC_ALARM, (existing) => {
 syncCodeGroupsQuietly();
 
 // ============================================================================
+// NOTE TEMPLATES SYNC
+// The text of the Agent-page "Generate ... Notes" buttons lives in Supabase
+// (table note_templates, see supabase/setup.sql). Admins and superadmins edit
+// it from the Admin Panel; every extension downloads it on start-up and every
+// 5 minutes and keeps the last good copy in chrome.storage.local
+// (noteTemplatesList). Until the first download, the bundled text in
+// note-templates.js is used. An empty answer is ignored rather than stored.
+// ============================================================================
+
+const NOTE_TEMPLATES_SYNC_ALARM = "noteTemplatesSync";
+let _noteTemplatesSyncInFlight = null;
+
+function syncNoteTemplatesFromServer() {
+  if (_noteTemplatesSyncInFlight) return _noteTemplatesSyncInFlight;
+
+  _noteTemplatesSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/note_templates?select=key,name,body,sort_order&order=sort_order.asc`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows
+          .filter((r) => r && typeof r.key === "string" && typeof r.body === "string" && r.body.trim())
+          .map((r) => ({
+            key: r.key,
+            name: typeof r.name === "string" && r.name ? r.name : r.key,
+            body: r.body,
+            sort_order: Number.isInteger(r.sort_order) ? r.sort_order : 0,
+          }))
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned no note templates; keeping the current ones.");
+    }
+
+    await chrome.storage.local.set({
+      noteTemplatesList: list,
+      noteTemplatesSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _noteTemplatesSyncInFlight = null;
+  });
+
+  return _noteTemplatesSyncInFlight;
+}
+
+function syncNoteTemplatesQuietly() {
+  syncNoteTemplatesFromServer().catch((err) =>
+    console.warn("Note template sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === NOTE_TEMPLATES_SYNC_ALARM) syncNoteTemplatesQuietly();
+});
+
+chrome.alarms.get(NOTE_TEMPLATES_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(NOTE_TEMPLATES_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncNoteTemplatesQuietly();
+
+// ============================================================================
 // LICENSE KEYS SYNC
 // The license-key allowlist lives in Supabase (table license_keys, see
 // supabase/setup.sql). Superadmins manage it from the Admin Panel; every
@@ -601,6 +667,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Download the code-group catalogue now (Admin Panel after a change).
   if (msg.action === "syncCodeGroups") {
     syncCodeGroupsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Download the note templates now (Admin Panel after a change).
+  if (msg.action === "syncNoteTemplates") {
+    syncNoteTemplatesFromServer()
       .then((list) => sendResponse({ ok: true, count: list.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

@@ -193,6 +193,9 @@ function syncTaskTypesDevice() {
 function syncCodeGroupsDevice() {
   chrome.runtime.sendMessage({ action: "syncCodeGroups" }, () => void chrome.runtime.lastError);
 }
+function syncNoteTemplatesDevice() {
+  chrome.runtime.sendMessage({ action: "syncNoteTemplates" }, () => void chrome.runtime.lastError);
+}
 function syncLicenseKeysDevice() {
   chrome.runtime.sendMessage({ action: "syncLicenseKeys" }, () => void chrome.runtime.lastError);
 }
@@ -351,8 +354,9 @@ document.addEventListener("DOMContentLoaded", () => {
     await loadFingerprints();
     await loadTaskTypes();
     await loadCodeGroups();
-    adminsLoaded = false;   // these two load lazily when their tab is opened
+    adminsLoaded = false;   // these load lazily when their tab is opened
     licensesLoaded = false;
+    notesLoaded = false;
   }
 
 
@@ -482,6 +486,7 @@ document.addEventListener("DOMContentLoaded", () => {
       panels.forEach((p) => p.classList.toggle("is-active", p.id === `panel-${name}`));
       if (name === "admins" && !adminsLoaded) loadAdmins();
       if (name === "licenses" && !licensesLoaded) loadLicenses();
+      if (name === "notes" && !notesLoaded) loadNoteTemplates();
     });
   });
 
@@ -967,6 +972,225 @@ document.addEventListener("DOMContentLoaded", () => {
     input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); cgAddBtn.click(); } }),
   );
   cgRefreshBtn.addEventListener("click", () => { editingCg = null; loadCodeGroups(); });
+
+  // ==========================================================================
+  // NOTE TEMPLATES
+  // The text of the Agent-page "Generate ... Notes" buttons (table
+  // note_templates). Admins and superadmins can edit; the bundled
+  // DEFAULT_NOTE_TEMPLATES (js/note-templates.js) supplies "Restore default"
+  // and fills in any note the server does not have yet.
+  // ==========================================================================
+  const ntList = document.getElementById("nt-list");
+  const ntName = document.getElementById("nt-name");
+  const ntMeta = document.getElementById("nt-meta");
+  const ntDirty = document.getElementById("nt-dirty");
+  const ntBody = document.getElementById("nt-body");
+  const ntPhList = document.getElementById("nt-ph-list");
+  const ntSave = document.getElementById("nt-save");
+  const ntDiscard = document.getElementById("nt-discard");
+  const ntDefault = document.getElementById("nt-default");
+  const ntRefresh = document.getElementById("nt-refresh");
+  const ntPreview = document.getElementById("nt-preview");
+  const ntUnknown = document.getElementById("nt-unknown");
+  const showNtAction = makeActionMsg(document.getElementById("nt-action-msg"));
+
+  const NT_DEFAULTS = (typeof DEFAULT_NOTE_TEMPLATES !== "undefined" && DEFAULT_NOTE_TEMPLATES) || [];
+  const NT_PLACEHOLDERS = (typeof NOTE_PLACEHOLDERS !== "undefined" && NOTE_PLACEHOLDERS) || [];
+  const NT_KNOWN = new Set(NT_PLACEHOLDERS.map((p) => p.key));
+  // Made-up values so the preview reads like a real note.
+  const NT_SAMPLE = {
+    username: "Juan Dela Cruz", shift: "Night", location: "\\\\fileserver\\scans\\12345",
+    currentDate: new Date().toLocaleDateString("en-US"),
+    stat: "Running", vmname: "Scan Id (123456) - Example App - Release 1",
+    vm: "APJ-WI-VM07", policy: "Standard", SLA: "1d 4h 12m", duration: "06:42:10",
+    scanid: "3f2a9c1e-7b44-4c0e-9a51-2d8e6f1b0c3a",
+    restrictToDirectory: "Y", allowFormSubmissions: "Y", generateunique: "N", loginmacro: "Y",
+    crawlc: "Crawl: Complete", auditc: "Audit: 64%", smartc: "Smart Audit: Pending",
+    attacksent: "48,213", totalrequest: "61,904", failedreq: "112", logout: "3", macro: "5",
+    critical: "0", high: "2", medium: "5", low: "11", info: "4", bestpractice: "7",
+  };
+
+  let notesLoaded = false;
+  let ntRows = [];          // [{ key, name, body, sort_order, updated_at, onServer }]
+  let ntCurrent = null;     // key of the note in the editor
+  const ntDrafts = {};      // unsaved editor text per key
+
+  function ntRow(key) { return ntRows.find((r) => r.key === key); }
+  function ntIsDirty(key) { return Object.prototype.hasOwnProperty.call(ntDrafts, key) && ntDrafts[key] !== ntRow(key)?.body; }
+  function ntAnyDirty() { return ntRows.some((r) => ntIsDirty(r.key)); }
+  function ntDefaultBody(key) { return NT_DEFAULTS.find((d) => d.key === key)?.body ?? ""; }
+
+  function ntFormatWhen(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  async function loadNoteTemplates() {
+    ntName.textContent = "Loading\u2026";
+    let rows = [];
+    let missingTable = false;
+    try {
+      rows = await api("note_templates?select=key,name,body,sort_order,updated_at&order=sort_order.asc");
+    } catch (err) {
+      if (err.status === 404) missingTable = true;
+      else { handleApiError(err, "Could not load note templates", showNtAction); }
+      rows = [];
+    }
+    notesLoaded = true;
+    const byKey = new Map((Array.isArray(rows) ? rows : []).map((r) => [r.key, r]));
+    // Every bundled note, in its usual order, plus any extra rows from the server.
+    ntRows = NT_DEFAULTS.map((d) => {
+      const r = byKey.get(d.key);
+      byKey.delete(d.key);
+      return r
+        ? { key: d.key, name: r.name || d.name, body: r.body, sort_order: r.sort_order, updated_at: r.updated_at, onServer: true }
+        : { key: d.key, name: d.name, body: d.body, sort_order: d.sort_order, updated_at: null, onServer: false };
+    });
+    byKey.forEach((r) => ntRows.push({ ...r, onServer: true }));
+    if (missingTable) {
+      showNtAction("The note_templates table is not in the database yet. Run the latest supabase/setup.sql in the Supabase SQL Editor, then click Refresh. Until then everyone gets the default text.", "warn", true);
+    }
+    if (!ntCurrent || !ntRow(ntCurrent)) ntCurrent = ntRows[0]?.key || null;
+    renderNtList();
+    showNote(ntCurrent);
+  }
+
+  function renderNtList() {
+    ntList.textContent = "";
+    ntRows.forEach((r) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "nt-item";
+      b.setAttribute("role", "tab");
+      b.dataset.key = r.key;
+      b.classList.toggle("is-active", r.key === ntCurrent);
+      b.classList.toggle("is-dirty", ntIsDirty(r.key));
+      b.setAttribute("aria-selected", String(r.key === ntCurrent));
+      const name = document.createElement("span"); name.className = "nt-item-name"; name.textContent = r.name;
+      const sub = document.createElement("span"); sub.className = "nt-item-sub";
+      const edited = r.body !== ntDefaultBody(r.key);
+      sub.textContent = edited ? "Customised" : "Default text";
+      sub.classList.toggle("is-edited", edited);
+      b.appendChild(name); b.appendChild(sub);
+      b.addEventListener("click", () => { if (r.key !== ntCurrent) showNote(r.key); });
+      ntList.appendChild(b);
+    });
+  }
+
+  function showNote(key) {
+    // Drafts are kept by ntUpdateState() on every edit.
+    ntCurrent = key;
+    const r = ntRow(key);
+    if (!r) { ntName.textContent = "No notes"; return; }
+    ntName.textContent = r.name;
+    ntMeta.textContent = r.updated_at ? `Last saved ${ntFormatWhen(r.updated_at)}` : (r.onServer ? "" : "Not saved to the database yet (using the default text)");
+    ntBody.value = Object.prototype.hasOwnProperty.call(ntDrafts, key) ? ntDrafts[key] : r.body;
+    renderNtList();
+    ntUpdateState();
+  }
+
+  function ntUpdateState() {
+    const r = ntRow(ntCurrent);
+    if (!r) return;
+    ntDrafts[ntCurrent] = ntBody.value;
+    const dirty = ntIsDirty(ntCurrent);
+    ntDirty.classList.toggle("hidden", !dirty);
+    ntSave.disabled = !dirty && r.onServer;
+    ntDiscard.disabled = !dirty;
+    ntDefault.disabled = ntBody.value === ntDefaultBody(ntCurrent);
+    const item = ntList.querySelector(`.nt-item[data-key="${CSS.escape(ntCurrent)}"]`);
+    if (item) item.classList.toggle("is-dirty", dirty);
+    // Preview + unknown placeholder warning
+    ntPreview.textContent = renderNoteTemplate(ntBody.value, NT_SAMPLE);
+    const unknown = [...new Set((ntBody.value.match(/\{[A-Za-z][A-Za-z0-9_]*\}/g) || []).filter((t) => !NT_KNOWN.has(t.slice(1, -1))))];
+    ntUnknown.textContent = unknown.length ? `Not a known value (copied as typed): ${unknown.join(", ")}` : "";
+  }
+
+  function ntInsert(text) {
+    const start = ntBody.selectionStart ?? ntBody.value.length;
+    const end = ntBody.selectionEnd ?? start;
+    ntBody.setRangeText(text, start, end, "end");
+    ntBody.focus();
+    ntUpdateState();
+  }
+
+  NT_PLACEHOLDERS.forEach((p) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "nt-chip";
+    chip.textContent = `{${p.key}}`;
+    chip.title = `${p.label} \u2014 e.g. ${NT_SAMPLE[p.key] ?? ""}`;
+    chip.addEventListener("mousedown", (e) => e.preventDefault()); // keep the caret in the editor
+    chip.addEventListener("click", () => ntInsert(`{${p.key}}`));
+    ntPhList.appendChild(chip);
+  });
+
+  ntBody.addEventListener("input", ntUpdateState);
+
+  ntSave.addEventListener("click", async () => {
+    const r = ntRow(ntCurrent);
+    if (!r) return;
+    const body = ntBody.value.replace(/\r\n?/g, "\n");
+    if (!body.trim()) { showNtAction("The template is empty. Type the note, or click Restore default.", "error"); return; }
+    ntSave.disabled = true;
+    try {
+      let saved;
+      if (r.onServer) {
+        saved = await api(`note_templates?key=eq.${encodeURIComponent(r.key)}`, {
+          method: "PATCH", body: { body }, prefer: "return=representation",
+        });
+      } else {
+        saved = await api("note_templates", {
+          method: "POST",
+          body: { key: r.key, name: r.name, body, sort_order: r.sort_order || 0 },
+          prefer: "return=representation",
+        });
+      }
+      if (!Array.isArray(saved) || !saved.length) {
+        showNtAction("Nothing was saved: this account is not an admin.", "error", true);
+      } else {
+        Object.assign(r, { body: saved[0].body, updated_at: saved[0].updated_at, onServer: true });
+        delete ntDrafts[r.key];
+        showNtAction(`${r.name} saved. Users get it within about 5 minutes (this browser right away).`, "success");
+        syncNoteTemplatesDevice();
+        showNote(r.key);
+      }
+    } catch (err) {
+      if (err.status === 404) showNtAction("The note_templates table is not in the database yet. Run the latest supabase/setup.sql first.", "error", true);
+      else if (err.code === "42501") showNtAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.code === "23514") showNtAction("The database rejected the text (empty, or over 10,000 characters).", "error", true);
+      else handleApiError(err, "Could not save the note", showNtAction);
+    } finally {
+      ntUpdateState();
+    }
+  });
+
+  ntDiscard.addEventListener("click", () => {
+    const r = ntRow(ntCurrent);
+    if (!r) return;
+    ntBody.value = r.body;
+    ntUpdateState();
+    showNtAction("Changes discarded.", "success");
+  });
+
+  ntDefault.addEventListener("click", () => {
+    if (!ntCurrent) return;
+    ntBody.value = ntDefaultBody(ntCurrent);
+    ntUpdateState();
+    showNtAction("Default text restored in the editor. Click Save to use it.", "warn");
+  });
+
+  ntRefresh.addEventListener("click", () => {
+    if (ntAnyDirty() && !confirm("Discard your unsaved note changes and reload from the database?")) return;
+    Object.keys(ntDrafts).forEach((k) => delete ntDrafts[k]);
+    ntCurrent = ntCurrent || null;
+    loadNoteTemplates();
+  });
+
+  window.addEventListener("beforeunload", (e) => {
+    if (notesLoaded && ntAnyDirty()) { e.preventDefault(); e.returnValue = ""; }
+  });
 
   // ==========================================================================
   // ADMINS

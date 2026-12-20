@@ -66,6 +66,7 @@
             <button class="tab is-active" data-tab="fingerprints" role="tab" type="button">Fingerprints</button>
             <button class="tab" data-tab="tasktypes" role="tab" type="button">Task Types</button>
             <button class="tab" data-tab="codegroups" role="tab" type="button">Vuln Groups</button>
+            <button class="tab" data-tab="notes" role="tab" type="button">Note Templates</button>
             <button class="tab" data-tab="licenses" role="tab" type="button">Licenses</button>
             <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
         </nav>
@@ -159,6 +160,48 @@
                 </div>
             </section>
 
+            <!-- Note templates (Agent page "Generate ... Notes" buttons) -->
+            <section id="panel-notes" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Note Templates</h2>
+                        <p class="muted">The text each &ldquo;Generate &hellip; Notes&rdquo; button copies on an Agent Detail page (Dynamic Agent Details Plugin). Type the note as it should be pasted. Values in curly braces, like <code>{username}</code>, are filled in from the scan; click a value below the editor to insert it. Admins and superadmins can edit; users get the change within about 5 minutes.</p>
+                    </div>
+                    <div class="nt-layout">
+                        <div class="nt-list" id="nt-list" role="tablist" aria-label="Notes"></div>
+                        <div class="nt-editor">
+                            <div class="nt-editor-head">
+                                <div>
+                                    <h3 id="nt-name">&nbsp;</h3>
+                                    <span id="nt-meta" class="nt-meta"></span>
+                                </div>
+                                <span id="nt-dirty" class="badge nt-dirty hidden">Unsaved changes</span>
+                            </div>
+                            <label for="nt-body" class="nt-label">Template</label>
+                            <textarea id="nt-body" class="nt-body" rows="18" spellcheck="false" maxlength="10000"></textarea>
+                            <div class="nt-ph">
+                                <span class="nt-ph-title">Insert a value:</span>
+                                <div id="nt-ph-list" class="nt-ph-list"></div>
+                            </div>
+                            <div class="nt-actions">
+                                <button id="nt-save" class="btn btn-primary" type="button">Save</button>
+                                <button id="nt-discard" class="btn btn-ghost" type="button">Discard changes</button>
+                                <button id="nt-default" class="btn btn-ghost" type="button" title="Put the original text back in the editor (you still need to Save)">Restore default</button>
+                                <button id="nt-refresh" class="btn btn-ghost btn-sm nt-refresh" type="button">Refresh</button>
+                            </div>
+                            <p id="nt-action-msg" class="action-msg"></p>
+                            <div class="nt-preview-wrap">
+                                <div class="nt-preview-head">
+                                    <span class="nt-label">Preview <span class="muted">(sample scan values)</span></span>
+                                    <span id="nt-unknown" class="nt-unknown"></span>
+                                </div>
+                                <pre id="nt-preview" class="nt-preview"></pre>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- License keys (superadmin manages; admin views) -->
             <section id="panel-licenses" class="panel">
                 <div class="card">
@@ -192,7 +235,7 @@
                 <div class="card">
                     <div class="card-head">
                         <h2>Admin Accounts</h2>
-                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types and vuln groups and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
+                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types, vuln groups and note templates and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
                     </div>
                     <div class="add-grid admins-add">
                         <input type="email" id="admin-new-email" placeholder="New admin email" autocomplete="off">
@@ -249,6 +292,7 @@
 
     <script src="../js/supabase-config.js"></script>
     <script src="../js/password-toggle.js"></script>
+    <script src="../js/note-templates.js"></script>
     <script src="../js/admin.js"></script>
 </body>
 </html>

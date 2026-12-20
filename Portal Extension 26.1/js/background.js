@@ -270,9 +270,14 @@ function applyUpdate() {
 // fpListSource = "server"), so it keeps working offline. Until the first
 // successful download, the bundled list in fingerprints.js is used.
 //
+// Only ENABLED fingerprints are downloaded (admins can switch a machine off
+// in the Admin Panel without deleting it).
+//
 // An empty answer is ignored rather than stored: a misconfigured database
 // returns [] for "not allowed to read", and storing that would lock everyone
-// out.
+// out. The one exception: when the database confirms (allowlist_size) that it
+// does hold fingerprints, an empty answer means every one is disabled, and is
+// stored.
 // ============================================================================
 
 const FINGERPRINT_SYNC_ALARM = "fingerprintSync";
@@ -283,7 +288,7 @@ function syncFingerprintsFromServer() {
 
   _fingerprintSyncInFlight = (async () => {
     const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/allowed_fingerprints?select=fingerprint`,
+      `${SUPABASE_URL}/rest/v1/allowed_fingerprints?select=fingerprint&enabled=eq.true`,
       { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
     );
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -292,7 +297,7 @@ function syncFingerprintsFromServer() {
     const list = Array.isArray(rows)
       ? rows.map((r) => r?.fingerprint).filter((fp) => /^[0-9a-f]{64}$/.test(fp || ""))
       : [];
-    if (list.length === 0) {
+    if (list.length === 0 && !(await allowlistHasDisabledRows())) {
       throw new Error("The server returned an empty list; keeping the current one.");
     }
 
@@ -307,6 +312,25 @@ function syncFingerprintsFromServer() {
   });
 
   return _fingerprintSyncInFlight;
+}
+
+// True when the allowlist table holds rows even though none came back enabled,
+// i.e. an admin disabled every machine. False when unsure (old database
+// without the function, network error), so the current list is kept.
+async function allowlistHasDisabledRows() {
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/allowlist_size`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const size = await response.json();
+    return Number.isInteger(size) && size > 0;
+  } catch {
+    return false;
+  }
 }
 
 function syncFingerprintsQuietly() {

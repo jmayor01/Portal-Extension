@@ -506,60 +506,253 @@ document.addEventListener("DOMContentLoaded", () => {
   const fpRefreshBtn = document.getElementById("refresh-btn");
   const showFpAction = makeActionMsg(document.getElementById("action-msg"));
 
+  const fpSelectAll = document.getElementById("fp-select-all");
+  const fpBulk = document.getElementById("fp-bulk");
+  const fpSelCount = document.getElementById("fp-sel-count");
+  const fpBulkEnable = document.getElementById("fp-bulk-enable");
+  const fpBulkDisable = document.getElementById("fp-bulk-disable");
+  const fpBulkRemove = document.getElementById("fp-bulk-remove");
+  const fpBulkClear = document.getElementById("fp-bulk-clear");
+
   let fpCache = [];
   let editingFp = null;
+  const fpSelected = new Set();   // fingerprints ticked for a bulk action
+  let fpLastClicked = null;       // index of the last ticked row, for Shift-click ranges
+  const FP_COLS = 7;
+
+  const fpIsEnabled = (row) => row.enabled !== false;
+  const fpShort = (fp) => `${fp.substring(0, 12)}\u2026`;
+  const fpName = (row) => row.label || fpShort(row.fingerprint);
 
   async function loadFingerprints() {
-    emptyRow(fpListBody, "Loading…", 5);
+    emptyRow(fpListBody, "Loading\u2026", FP_COLS);
     let rows;
     try {
-      rows = await api("allowed_fingerprints?select=fingerprint,label,added_at&order=added_at.desc");
+      rows = await api("allowed_fingerprints?select=fingerprint,label,added_at,enabled&order=added_at.desc");
     } catch (err) {
-      emptyRow(fpListBody, "Could not load the list.", 5);
-      handleApiError(err, "Could not load the list", showFpAction);
-      return;
+      // A database without the "enabled" column yet (setup.sql not re-run).
+      if (err.code === "42703") {
+        try {
+          rows = await api("allowed_fingerprints?select=fingerprint,label,added_at&order=added_at.desc");
+          showFpAction("Enable / Disable needs the latest supabase/setup.sql: run it once in the Supabase SQL Editor, then click Refresh.", "warn", true);
+        } catch (err2) {
+          err = err2;
+        }
+      }
+      if (!rows) {
+        emptyRow(fpListBody, "Could not load the list.", FP_COLS);
+        handleApiError(err, "Could not load the list", showFpAction);
+        return;
+      }
     }
     fpCache = Array.isArray(rows) ? rows : [];
+    const present = new Set(fpCache.map((r) => r.fingerprint));
+    [...fpSelected].forEach((fp) => { if (!present.has(fp)) fpSelected.delete(fp); });
     renderFpRows();
   }
 
   function renderFpRows() {
-    fpListCount.textContent = `${fpCache.length} fingerprint${fpCache.length === 1 ? "" : "s"}`;
-    // identical rendering to loadFingerprints but from fpCache
-    if (!fpCache.length) { emptyRow(fpListBody, "No fingerprints registered yet.", 5); return; }
+    const on = fpCache.filter(fpIsEnabled).length;
+    const off = fpCache.length - on;
+    fpListCount.textContent =
+      `${fpCache.length} fingerprint${fpCache.length === 1 ? "" : "s"}` +
+      (fpCache.length ? ` \u00b7 ${on} enabled${off ? ` \u00b7 ${off} disabled` : ""}` : "");
+    if (!fpCache.length) { emptyRow(fpListBody, "No fingerprints registered yet.", FP_COLS); updateFpBulk(); return; }
     fpListBody.textContent = "";
     fpCache.forEach((row, index) => fpRow(row, index));
+    updateFpBulk();
   }
+
+  function updateFpBulk() {
+    const n = fpSelected.size;
+    fpBulk.classList.toggle("hidden", n === 0);
+    const chosen = fpCache.filter((r) => fpSelected.has(r.fingerprint));
+    const on = chosen.filter(fpIsEnabled).length;
+    fpSelCount.textContent = `${n} selected` + (n ? ` (${on} enabled, ${n - on} disabled)` : "");
+    fpBulkEnable.disabled = on === n;        // nothing to enable
+    fpBulkDisable.disabled = on === 0;       // nothing to disable
+    fpSelectAll.checked = n > 0 && n === fpCache.length;
+    fpSelectAll.indeterminate = n > 0 && n < fpCache.length;
+    fpSelectAll.disabled = fpCache.length === 0;
+  }
+
+  function setFpSelected(fp, on) {
+    if (on) fpSelected.add(fp); else fpSelected.delete(fp);
+    const tr = fpListBody.querySelector(`tr[data-fp="${fp}"]`);
+    if (tr) {
+      tr.classList.toggle("is-selected", on);
+      const box = tr.querySelector(".select-cell input");
+      if (box) box.checked = on;
+    }
+  }
+
   function fpRow(row, index) {
     const tr = document.createElement("tr");
+    tr.dataset.fp = row.fingerprint;
+    tr.classList.toggle("is-selected", fpSelected.has(row.fingerprint));
+    tr.classList.toggle("is-disabled", !fpIsEnabled(row));
+
+    // Selection checkbox (Shift-click selects / clears the range in between)
+    const sel = document.createElement("td"); sel.className = "select-cell";
+    const box = document.createElement("input"); box.type = "checkbox";
+    box.checked = fpSelected.has(row.fingerprint);
+    box.setAttribute("aria-label", `Select ${fpName(row)}`);
+    box.addEventListener("click", (e) => {
+      if (e.shiftKey && fpLastClicked !== null && fpLastClicked !== index) {
+        const [a, b] = [Math.min(fpLastClicked, index), Math.max(fpLastClicked, index)];
+        for (let k = a; k <= b; k++) setFpSelected(fpCache[k].fingerprint, box.checked);
+      } else {
+        setFpSelected(row.fingerprint, box.checked);
+      }
+      fpLastClicked = index;
+      updateFpBulk();
+    });
+    sel.appendChild(box); tr.appendChild(sel);
+
     cell(tr, String(index + 1), "num");
+    // Shortened so the row stays on one line; the full value is in the tooltip
+    // and is copied with a click.
     const code = document.createElement("code");
-    code.textContent = row.fingerprint;
+    code.className = "fp-code";
+    code.textContent = `${row.fingerprint.slice(0, 16)}\u2026${row.fingerprint.slice(-8)}`;
+    code.title = `${row.fingerprint}\n(click to copy)`;
+    code.tabIndex = 0;
+    code.setAttribute("role", "button");
+    code.setAttribute("aria-label", `Copy fingerprint ${row.fingerprint}`);
+    const copyFp = async () => {
+      try {
+        await navigator.clipboard.writeText(row.fingerprint);
+        showFpAction("Fingerprint copied.", "success");
+      } catch {
+        showFpAction(row.fingerprint, "info", true);
+      }
+    };
+    code.addEventListener("click", copyFp);
+    code.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); copyFp(); } });
     cell(tr, code);
-    if (editingFp === row.fingerprint) {
-      const input = document.createElement("input");
+
+    const editing = editingFp === row.fingerprint;
+    let input = null;
+    if (editing) {
+      input = document.createElement("input");
       input.type = "text"; input.className = "inline-input"; input.value = row.label || ""; input.maxLength = 200;
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); saveFingerprintLabel(row.fingerprint, input.value.trim()); }
+        if (e.key === "Escape") { editingFp = null; renderFpRows(); }
+      });
       cell(tr, input);
-      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
-      const actions = document.createElement("td"); actions.className = "actions";
+    } else {
+      cell(tr, row.label || "");
+    }
+    cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
+
+    // Enabled switch
+    const st = document.createElement("td"); st.className = "status-cell";
+    const lab = document.createElement("label"); lab.className = "status-toggle";
+    const sw = document.createElement("input"); sw.type = "checkbox"; sw.checked = fpIsEnabled(row);
+    sw.setAttribute("aria-label", `${fpName(row)} enabled`);
+    const track = document.createElement("span"); track.className = "track";
+    const state = document.createElement("span"); state.className = "state";
+    state.textContent = sw.checked ? "Enabled" : "Disabled";
+    sw.addEventListener("change", async () => {
+      const turnOn = sw.checked;
+      if (!turnOn && !confirm(`Disable ${fpName(row)}?\n\nThat machine loses access within about 5 minutes. You can enable it again at any time.`)) {
+        sw.checked = true; return;
+      }
+      sw.disabled = true;
+      await setFingerprintsEnabled([row.fingerprint], turnOn);
+    });
+    lab.appendChild(sw); lab.appendChild(track); lab.appendChild(state);
+    st.appendChild(lab); tr.appendChild(st);
+
+    const actions = document.createElement("td"); actions.className = "actions";
+    if (editing) {
       const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
       save.addEventListener("click", () => saveFingerprintLabel(row.fingerprint, input.value.trim()));
       const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
       cancel.addEventListener("click", () => { editingFp = null; renderFpRows(); });
-      actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
-      fpListBody.appendChild(tr); input.focus();
+      actions.appendChild(save); actions.appendChild(cancel);
     } else {
-      cell(tr, row.label || "");
-      cell(tr, row.added_at ? new Date(row.added_at).toLocaleDateString() : "");
-      const actions = document.createElement("td"); actions.className = "actions";
       const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
       edit.addEventListener("click", () => { editingFp = row.fingerprint; renderFpRows(); });
       const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
       del.addEventListener("click", () => removeFingerprint(row.fingerprint));
-      actions.appendChild(edit); actions.appendChild(del); tr.appendChild(actions);
-      fpListBody.appendChild(tr);
+      actions.appendChild(edit); actions.appendChild(del);
     }
+    tr.appendChild(actions);
+    fpListBody.appendChild(tr);
+    if (input) input.focus();
   }
+
+  // Fingerprints are 64 lowercase hex characters, so they are safe in an in.() list.
+  const fpInFilter = (fps) => `fingerprint=in.(${fps.filter((f) => /^[0-9a-f]{64}$/.test(f)).join(",")})`;
+
+  async function setFingerprintsEnabled(fps, enabled) {
+    if (!fps.length) return;
+    try {
+      const changed = await api(`allowed_fingerprints?${fpInFilter(fps)}`, {
+        method: "PATCH", body: { enabled }, prefer: "return=representation",
+      });
+      const n = Array.isArray(changed) ? changed.length : 0;
+      if (!n) showFpAction("Nothing was changed: this account is not an admin.", "error", true);
+      else {
+        const what = n === 1 ? "Fingerprint" : `${n} fingerprints`;
+        showFpAction(enabled
+          ? `${what} enabled. ${n === 1 ? "That machine gets" : "Those machines get"} access back within about 5 minutes.`
+          : `${what} disabled. ${n === 1 ? "That machine loses" : "Those machines lose"} access within about 5 minutes.`, "success");
+        syncFingerprintsDevice();
+      }
+    } catch (err) {
+      if (err.code === "42703" || err.code === "PGRST204") showFpAction("Enable / Disable needs the latest supabase/setup.sql: run it once in the Supabase SQL Editor.", "error", true);
+      else if (err.code === "42501") showFpAction("The database refused the change: this account is not an admin.", "error", true);
+      else handleApiError(err, "Could not change the fingerprint", showFpAction);
+    }
+    await loadFingerprints();
+  }
+
+  fpSelectAll.addEventListener("change", () => {
+    fpCache.forEach((r) => setFpSelected(r.fingerprint, fpSelectAll.checked));
+    fpLastClicked = null;
+    updateFpBulk();
+  });
+  fpBulkClear.addEventListener("click", () => {
+    [...fpSelected].forEach((fp) => setFpSelected(fp, false));
+    fpLastClicked = null;
+    updateFpBulk();
+  });
+  fpBulkEnable.addEventListener("click", () => {
+    const fps = fpCache.filter((r) => fpSelected.has(r.fingerprint) && !fpIsEnabled(r)).map((r) => r.fingerprint);
+    setFingerprintsEnabled(fps, true);
+  });
+  fpBulkDisable.addEventListener("click", () => {
+    const rows = fpCache.filter((r) => fpSelected.has(r.fingerprint) && fpIsEnabled(r));
+    if (!rows.length) return;
+    const names = rows.slice(0, 8).map(fpName).join("\n") + (rows.length > 8 ? `\n\u2026and ${rows.length - 8} more` : "");
+    if (!confirm(`Disable ${rows.length} fingerprint${rows.length === 1 ? "" : "s"}?\n\n${names}\n\nThose machines lose access within about 5 minutes. You can enable them again at any time.`)) return;
+    setFingerprintsEnabled(rows.map((r) => r.fingerprint), false);
+  });
+  fpBulkRemove.addEventListener("click", async () => {
+    const rows = fpCache.filter((r) => fpSelected.has(r.fingerprint));
+    if (!rows.length) return;
+    const names = rows.slice(0, 8).map(fpName).join("\n") + (rows.length > 8 ? `\n\u2026and ${rows.length - 8} more` : "");
+    if (!confirm(`Permanently remove ${rows.length} fingerprint${rows.length === 1 ? "" : "s"}?\n\n${names}\n\nThose machines lose access within about 5 minutes and must be added again to get it back. (To block them for now, use Disable instead.)`)) return;
+    fpBulkRemove.disabled = true;
+    try {
+      const deleted = await api(`allowed_fingerprints?${fpInFilter(rows.map((r) => r.fingerprint))}`, { method: "DELETE", prefer: "return=representation" });
+      const n = Array.isArray(deleted) ? deleted.length : 0;
+      if (!n) showFpAction("Nothing was removed: already gone, or this account is not an admin.", "error", true);
+      else {
+        deleted.forEach((r) => fpSelected.delete(r.fingerprint));
+        showFpAction(`${n} fingerprint${n === 1 ? "" : "s"} removed.`, "success");
+        syncFingerprintsDevice();
+      }
+    } catch (err) {
+      handleApiError(err, "Could not remove the fingerprints", showFpAction);
+    } finally {
+      fpBulkRemove.disabled = false;
+    }
+    await loadFingerprints();
+  });
 
   async function saveFingerprintLabel(fp, label) {
     try {
@@ -609,7 +802,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const deleted = await api(`allowed_fingerprints?fingerprint=eq.${encodeURIComponent(fp)}`, { method: "DELETE", prefer: "return=representation" });
       if (!Array.isArray(deleted) || deleted.length === 0) showFpAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
-      else { showFpAction("Fingerprint removed.", "success"); syncFingerprintsDevice(); }
+      else { fpSelected.delete(fp); showFpAction("Fingerprint removed.", "success"); syncFingerprintsDevice(); }
       await loadFingerprints();
     } catch (err) {
       handleApiError(err, "Could not remove the fingerprint", showFpAction);

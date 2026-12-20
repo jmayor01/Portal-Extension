@@ -78,7 +78,7 @@
                 <div class="card">
                     <div class="card-head">
                         <h2>Registered Fingerprints</h2>
-                        <p class="muted">Machines allowed to use the extension. Changes reach users within about 5 minutes.</p>
+                        <p class="muted">Machines allowed to use the extension. Disable a machine to block it without deleting it; enable it again at any time. Tick several rows (Shift-click for a range) to enable, disable or remove them together. Changes reach users within about 5 minutes.</p>
                     </div>
                     <div class="add-row">
                         <input type="text" id="new-fingerprint" placeholder="Paste SHA-256 fingerprint (64 hex characters)" maxlength="64">
@@ -90,10 +90,19 @@
                         <span id="list-count" class="count"></span>
                         <button id="refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
                     </div>
+                    <div id="fp-bulk" class="bulk-bar hidden" role="region" aria-label="Selected fingerprints">
+                        <span id="fp-sel-count" class="bulk-count"></span>
+                        <div class="bulk-actions">
+                            <button id="fp-bulk-enable" class="btn btn-ghost btn-sm" type="button">Enable</button>
+                            <button id="fp-bulk-disable" class="btn btn-ghost btn-sm" type="button">Disable</button>
+                            <button id="fp-bulk-remove" class="btn btn-danger btn-sm" type="button">Remove</button>
+                            <button id="fp-bulk-clear" class="btn-link" type="button">Clear selection</button>
+                        </div>
+                    </div>
                     <div class="table-wrap">
                         <table class="data-table">
                             <thead>
-                                <tr><th>#</th><th>Fingerprint</th><th>Name</th><th>Added</th><th class="actions-col">Actions</th></tr>
+                                <tr><th class="select-col"><input type="checkbox" id="fp-select-all" aria-label="Select all fingerprints"></th><th>#</th><th>Fingerprint</th><th>Name</th><th>Added</th><th>Status</th><th class="actions-col">Actions</th></tr>
                             </thead>
                             <tbody id="fingerprint-list"></tbody>
                         </table>

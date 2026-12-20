@@ -25,6 +25,11 @@ create table if not exists public.admins (
   added_at timestamptz not null default now()
 );
 
+-- enabled: false = the machine is switched off (keeps its row, loses access).
+-- Added for the Admin Panel's Enable / Disable; existing rows stay enabled.
+alter table public.allowed_fingerprints
+  add column if not exists enabled boolean not null default true;
+
 alter table public.allowed_fingerprints enable row level security;
 alter table public.admins enable row level security;
 
@@ -38,11 +43,23 @@ revoke all on public.admins from anon, authenticated;
 grant select on public.admins to authenticated;
 
 -- Policies
+-- Extensions only ever see ENABLED fingerprints, so a disabled machine loses
+-- access even on an extension version that does not know about "enabled".
+-- Admins see every row so they can switch machines back on.
+-- (Two policies: the anon role cannot read public.admins, so the admin check
+-- must only ever run for signed-in users.)
 drop policy if exists "Anyone can read the allowlist" on public.allowed_fingerprints;
-create policy "Anyone can read the allowlist"
+drop policy if exists "Anyone can read enabled fingerprints" on public.allowed_fingerprints;
+create policy "Anyone can read enabled fingerprints"
   on public.allowed_fingerprints for select
   to anon, authenticated
-  using (true);
+  using (enabled);
+
+drop policy if exists "Admins can read every fingerprint" on public.allowed_fingerprints;
+create policy "Admins can read every fingerprint"
+  on public.allowed_fingerprints for select
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
 
 drop policy if exists "Admins can add fingerprints" on public.allowed_fingerprints;
 create policy "Admins can add fingerprints"
@@ -56,8 +73,8 @@ create policy "Admins can remove fingerprints"
   to authenticated
   using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
 
--- Admins can rename a fingerprint's label (added for the Admin Panel's edit).
-grant update (label) on public.allowed_fingerprints to authenticated;
+-- Admins can rename a fingerprint's label and enable / disable it.
+grant update (label, enabled) on public.allowed_fingerprints to authenticated;
 drop policy if exists "Admins can edit fingerprints" on public.allowed_fingerprints;
 create policy "Admins can edit fingerprints"
   on public.allowed_fingerprints for update
@@ -777,3 +794,26 @@ insert into public.default_settings (key, label, expected, sort_order) values
   ('additional_instructions', 'Additional Instructions', '(no details)', 18),
   ('user_agent', 'User Agent', 'Desktop browser', 19)
 on conflict do nothing;
+
+
+-- ============================================================================
+-- Portal Extension: allowlist size (added with fingerprint Enable / Disable).
+--
+-- The extension ignores an empty allowlist download, because a misconfigured
+-- database also answers []. When every fingerprint is disabled the answer is
+-- legitimately empty; this returns how many rows exist (enabled or not) so
+-- the extension can tell the two apart. It reveals a number, nothing else.
+-- ============================================================================
+
+create or replace function public.allowlist_size()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::integer from public.allowed_fingerprints;
+$$;
+
+revoke all on function public.allowlist_size() from public;
+grant execute on function public.allowlist_size() to anon, authenticated;

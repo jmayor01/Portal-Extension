@@ -332,3 +332,37 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
 .ds-empty { color: var(--ink-soft); font-style: italic; }
 .ds-value { font-family: var(--mono); font-size: 12.5px; }
 tr.is-off td:not(.switch-cell):not(.actions) { opacity: .5; }
+
+/* ---------------- Fingerprints: selection + enable/disable ---------------- */
+.select-col, td.select-cell { width: 36px; padding-right: 0 !important; }
+.select-col input, td.select-cell input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+.data-table tbody tr.is-selected { background: #eff6ff; }
+.data-table tbody tr.is-selected:hover { background: #e5efff; }
+.data-table tbody tr.is-disabled td:not(.select-cell):not(.status-cell):not(.actions) { opacity: .5; }
+.bulk-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  background: #eff6ff; border: 1px solid #bfdbfe; border-radius: var(--radius-sm);
+  padding: 8px 12px; margin-bottom: 12px;
+}
+.bulk-count { font-size: 13px; font-weight: 700; color: #1e40af; }
+.bulk-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.status-cell { white-space: nowrap; }
+.status-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.status-toggle input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.status-toggle .track {
+  position: relative; width: 34px; height: 20px; border-radius: 999px; background: #cbd5e1; transition: background .15s; flex: none;
+}
+.status-toggle .track::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s;
+}
+.status-toggle input:checked + .track { background: var(--success); }
+.status-toggle input:checked + .track::after { transform: translateX(14px); }
+.status-toggle input:focus-visible + .track { outline: 2px solid var(--primary); outline-offset: 2px; }
+.status-toggle input:disabled + .track { opacity: .6; }
+.status-toggle .state { color: var(--success); min-width: 56px; }
+.status-toggle input:not(:checked) ~ .state { color: var(--ink-soft); }
+.fp-code { white-space: nowrap; cursor: copy; }
+.fp-code:hover { background: #e0ecff; color: #1e3a8a; }
+#fingerprint-list td:nth-child(4), #fingerprint-list td:nth-child(5) { white-space: nowrap; }
+.bulk-actions .btn-link { font-size: 13px; }

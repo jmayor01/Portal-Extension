@@ -20,6 +20,15 @@ Bump `"version"` in `Portal Extension 26.1/manifest.json` in every release (for 
 
 The list of authorized machines is stored in Supabase so admins can change it from the Admin Panel and every user gets it automatically. To set up a new Supabase project for it, run `supabase/setup.sql` in that project's SQL Editor (instructions are at the top and bottom of the file), then put the project URL and publishable key in `Portal Extension 26.1/js/supabase-config.js` and its URL in `host_permissions` in `manifest.json`.
 
+In the Admin Panel's **Fingerprints** tab, each machine has an **Enabled**
+switch: a disabled machine keeps its row but loses access within about 5
+minutes, and can be switched back on at any time. Tick several rows (Shift-click
+selects a range, the header box selects all) to **Enable**, **Disable** or
+**Remove** them together. Extensions only ever download enabled fingerprints
+(the database hides disabled ones from them), so this works on older extension
+versions too. Existing projects: re-run `supabase/setup.sql` once to add the
+`enabled` column; every current fingerprint stays enabled.
+
 ## Admin accounts and roles
 
 Admins sign in to the **Admin Panel** with a Supabase email/password account.

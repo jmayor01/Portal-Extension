@@ -19,7 +19,7 @@
 
 const DEFAULT_TASK_TYPES = [
   { key: "prep", label: "Preparation and Setup", short_name: "PS", icon: "fa-cog", default_color: "#ffb55a", portal_ids: [64, 9], sgp_ids: [9], sort_order: 1, active: true },
-  { key: "monitor", label: "Monitoring Webinspect", short_name: "Monitor", icon: "fa-search", default_color: "#8CA4CC", portal_ids: [4], sgp_ids: [10], sort_order: 2, active: true },
+  { key: "monitor", label: "Monitoring", short_name: "Monitor", icon: "fa-search", default_color: "#8CA4CC", portal_ids: [4], sgp_ids: [10], sort_order: 2, active: true },
   { key: "qa1", label: "Quality 1", short_name: "QA1", icon: "fa-star", default_color: "#7ad3c6", portal_ids: [5], sgp_ids: [11], sort_order: 3, active: true },
   { key: "auth", label: "Authentication and Session", short_name: "AS", icon: "fa-lock", default_color: "#beb9db", portal_ids: [84, 10, 11], sgp_ids: [84], sort_order: 4, active: true },
   { key: "business", label: "Business Logic", short_name: "BL", icon: "fa-code", default_color: "#90E0EF", portal_ids: [85], sgp_ids: [85], sort_order: 5, active: true },

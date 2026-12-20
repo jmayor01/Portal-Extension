@@ -50,7 +50,9 @@ This is a one-time step; later updates keep your settings.
 1. The **Activate License** page opens automatically on first install (or click the extension icon, which redirects you there if you're not yet licensed).
 2. Enter the license key you were given and click **Activate**.
 3. If your machine isn't registered yet, you'll see an **Unauthorized Machine** message with your fingerprint and an **Email Admin for Access** button — send that email and wait to be added.
-4. Once your fingerprint is registered and your license key is valid, you'll see **License Activated Successfully!** and the tab closes on its own.
+4. Once your fingerprint is registered and your license key is valid, the page asks for **one more step**: click **Allow access** and accept Chrome's prompt, so the extension can run on the portal. Then the tab closes on its own. Reload any portal tabs that were already open.
+
+If an admin adds a new portal site later, the popup shows **Allow access** at the top; click it once.
 
 You only need to do this once per machine, unless an admin later removes your fingerprint (see [If You See "Extension Locked"](#if-you-see-extension-locked) below).
 
@@ -80,7 +82,7 @@ Prefer to turn everything on or off at once? Use **Enable All Plugins** / **Disa
 
 ### Saving Your Portal Credentials
 
-Click **Show Advanced Settings**, then under **Portal Accounts** enter your username and password for each region (AMS, EMEA, SGP, APAC, EU) and click **Save Credential**. This only matters if you enable the **AutoLogin** plugin, which uses these to log you in automatically on that region's login page.
+Click **Show Advanced Settings**, then under **Portal Accounts** enter your username and password for each region and click **Save Credential**. This only matters if you enable the **AutoLogin** plugin, which uses these to log you in automatically on that region's login page.
 
 ### Personalizing Fonts and Task Colors
 
@@ -110,9 +112,7 @@ This banner means the extension no longer recognizes your machine as licensed �
 
 ## Getting Help
 
-If something isn't working as expected, or you need your fingerprint registered:
-
-📧 **jmayor@opentext.com**
+If something isn't working as expected, or you need your fingerprint registered, contact your admin. The setup page shows the support email your admins have set.
 
 ---
 

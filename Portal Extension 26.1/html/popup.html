@@ -29,12 +29,17 @@
        HEADER
        ===================================================== -->
 
+  <div id="siteAccessNotice" class="site-access-notice" role="status" hidden>
+    <span id="siteAccessText">The extension needs your permission to run on the portal.</span>
+    <button id="siteAccessBtn" type="button">Allow access</button>
+  </div>
+
   <div class="header">
     <button id="themeToggle" class="theme-toggle" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
       <i class="fa fa-moon-o" aria-hidden="true"></i>
     </button>
     <h1>Portal Extension Control <span class="ext-version"></span></h1>
-    <h4>Core Application Security CE 26.9</h4>
+    <h4 id="popupSubtitle" hidden></h4>
   </div>
 
   <!-- =====================================================
@@ -788,13 +793,13 @@
             </div>
 
             <span class="setting-text">
-              Display Tester Names and FOD Connect Status
+              Display Tester Names and Connect Status
             </span>
 
             <span
               class="info-icon"
               tabindex="0"
-              data-tooltip="Shows the tester name handling the scan and displays the FOD Connect status."
+              data-tooltip="Shows the tester name handling the scan and displays the Connect status."
             >i</span>
 
           </label>
@@ -1687,7 +1692,7 @@
             <div class="guide-item"><span class="guide-term">Color Coded Task</span><span class="guide-desc">Activates colour coding for tasks on the page (uses your Color Picker colours).</span></div>
             <div class="guide-item"><span class="guide-term">Priority Scan / Nearing SLA</span><span class="guide-desc">Highlights scans that are nearing or past the SLA.</span></div>
             <div class="guide-item"><span class="guide-term">Blackout Window Highlight</span><span class="guide-desc">Highlights the blackout scanning window.</span></div>
-            <div class="guide-item"><span class="guide-term">Tester Names &amp; FOD Connect</span><span class="guide-desc">Shows the tester handling the scan and the FOD Connect status.</span></div>
+            <div class="guide-item"><span class="guide-term">Tester Names &amp; Connect</span><span class="guide-desc">Shows the tester handling the scan and the Connect status.</span></div>
             <div class="guide-item"><span class="guide-term">Claimed Machine on Queue</span><span class="guide-desc">Shows the claimed virtual machine on the task queue.</span></div>
           </div>
         </details>
@@ -1804,9 +1809,9 @@
     the same DOMContentLoaded block as the rest of the buttons.
   -->
 
-  <!-- ✅ Load fingerprints.js + auth.js BEFORE popup.js so LicenseGuard
-       is available to gate access to the popup's real functionality. -->
-  <script src="../js/fingerprints.js"></script>
+  <!-- ✅ Load auth.js BEFORE popup.js so LicenseGuard is available to gate
+       access to the popup's real functionality. -->
+  <script src="../js/portal-sites.js"></script>
   <script src="../js/task-types.js"></script>
   <script src="../js/auth.js"></script>
   <script src="../js/password-toggle.js"></script>

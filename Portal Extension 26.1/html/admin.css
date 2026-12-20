@@ -92,7 +92,7 @@ body {
 
 .field { display: block; margin-bottom: 16px; }
 .field > span { display: block; font-size: 13px; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
-input[type="text"], input[type="password"], input[type="email"] {
+input[type="text"], input[type="password"], input[type="email"], input[type="url"], .settings-grid textarea {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -103,7 +103,7 @@ input[type="text"], input[type="password"], input[type="email"] {
   color: var(--ink);
   transition: border-color .15s, box-shadow .15s;
 }
-input[type="text"]:focus, input[type="password"]:focus, input[type="email"]:focus {
+input[type="text"]:focus, input[type="password"]:focus, input[type="email"]:focus, input[type="url"]:focus, .settings-grid textarea:focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37,99,235,.15);
@@ -366,3 +366,53 @@ tr.is-off td:not(.switch-cell):not(.actions) { opacity: .5; }
 .fp-code:hover { background: #e0ecff; color: #1e3a8a; }
 #fingerprint-list td:nth-child(4), #fingerprint-list td:nth-child(5) { white-space: nowrap; }
 .bulk-actions .btn-link { font-size: 13px; }
+
+/* Portal Sites tab */
+.site-add #site-key { flex: 0 1 130px; min-width: 100px; }
+.site-add #site-label { flex: 0 1 160px; min-width: 110px; }
+.site-add #site-origin { flex: 2 1 260px; min-width: 200px; }
+
+.site-origin {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 10px 16px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+
+.settings-grid label {
+  padding-top: 8px;
+  font-weight: 600;
+}
+
+.settings-grid input,
+.settings-grid textarea {
+  width: 100%;
+}
+
+.settings-grid textarea {
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.4;
+}
+
+.settings-grid + .toolbar .action-msg {
+  margin: 0;
+}
+
+.settings-grid .small {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+@media (max-width: 720px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}

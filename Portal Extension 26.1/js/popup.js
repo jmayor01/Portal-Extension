@@ -400,10 +400,57 @@ document.addEventListener("DOMContentLoaded", function () {
   LicenseGuard.isLicensed().then((licensed) => {
     if (licensed) {
       showMainContent();
+      showSiteAccessNotice();
     } else {
       chrome.runtime.openOptionsPage();
     }
   });
+
+  // Header subtitle: the first line of the report header an admin set
+  // (Admin Panel, Settings), e.g. the team name. Hidden when there is none.
+  chrome.storage.local.get(["reportHeader"], ({ reportHeader }) => {
+    const subtitle = document.getElementById("popupSubtitle");
+    const first = String(reportHeader || "").split(/\r?\n/).map((l) => l.trim()).find(Boolean);
+    if (subtitle && first) {
+      subtitle.textContent = first;
+      subtitle.hidden = false;
+    }
+  });
+
+  // Portal sites come from the server (portal-sites.js). When an admin adds
+  // one, or the user has not allowed them yet, ask here: Chrome only shows
+  // its permission prompt after a click.
+  async function showSiteAccessNotice() {
+    const notice = document.getElementById("siteAccessNotice");
+    const text = document.getElementById("siteAccessText");
+    const button = document.getElementById("siteAccessBtn");
+    if (!notice || !button) return;
+
+    const sites = await PortalSites.ready;
+    const missing = [];
+    for (const site of sites) {
+      const has = await chrome.permissions.contains({ origins: [PortalSites.matchPattern(site.origin)] });
+      if (!has) missing.push(site);
+    }
+    if (!missing.length) {
+      notice.hidden = true;
+      return;
+    }
+
+    text.textContent = `The extension needs your permission to run on ${missing.length === sites.length ? "the portal" : `${missing.length} new portal site${missing.length === 1 ? "" : "s"}`}.`;
+    notice.hidden = false;
+    button.onclick = () => {
+      chrome.permissions.request(
+        { origins: missing.map((s) => PortalSites.matchPattern(s.origin)) },
+        (granted) => {
+          if (chrome.runtime.lastError || !granted) return;
+          chrome.runtime.sendMessage({ action: "refreshPortalScripts" }, () => void chrome.runtime.lastError);
+          notice.hidden = true;
+          showToast("Access allowed", "Reload any portal tabs that are already open.", "success");
+        },
+      );
+    };
+  }
 
   function showMainContent() {
     setupColorPicker();
@@ -1108,8 +1155,18 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    chrome.storage.local.get(["fullname", "email"], (result) => {
+    chrome.storage.local.get(["fullname", "email", "reportHeader"], (result) => {
       const name = result.fullname || "*Your name here*";
+      // The lines under "Daily Task Report" are set by an admin (Admin Panel,
+      // Settings) and arrive with the license check.
+      const escapeText = (t) =>
+        String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      const headerLines = String(result.reportHeader || "")
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => `<br>\n    ${escapeText(line)}`)
+        .join("");
       const date = new Date().toLocaleDateString("en-US", {
         month: "2-digit",
         day: "2-digit",
@@ -1136,9 +1193,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
 
       let htmlBody = `
-    <p>Daily Task Report<br>
-    Fortify On Demand<br>
-    APJ Dynamic Team</p>
+    <p>Daily Task Report${headerLines}</p>
 
     <p><strong>Name:</strong> ${name}<br>
     <strong>Date:</strong> ${date}</p>

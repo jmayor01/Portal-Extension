@@ -23,7 +23,6 @@ const DEFAULT_SCAN_SETTINGS = [
   { key: "allow_form_submissions_during_crawl", label: "Allow form submissions during crawl", expected: "Yes", sort_order: 3, active: true },
   { key: "exclude_urls_which_contain", label: "Exclude URLs which contain", expected: "(not specified)", sort_order: 4, active: true },
   { key: "include_urls", label: "Include URLs", expected: "(not specified)", sort_order: 5, active: true },
-  { key: "use_fortify_on_demand_connect", label: "Use Fortify on Demand Connect", expected: "No", sort_order: 6, active: true },
   { key: "proxy_ip_address", label: "Proxy IP Address", expected: "", sort_order: 7, active: true },
   { key: "proxy_account", label: "Proxy Account", expected: "", sort_order: 8, active: true },
   { key: "password", label: "Password", expected: "", sort_order: 9, active: true },

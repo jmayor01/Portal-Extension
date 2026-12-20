@@ -1,6 +1,6 @@
 # Portal Extension — Feature Reference
 
-This document describes every feature the Portal Extension provides: what it does, where it applies, and where to configure it. It covers the security/licensing system, the popup control panel, and every plugin that runs on the Fortify on Demand portal (`admin.*.fortify.com`).
+This document describes every feature the Portal Extension provides: what it does, where it applies, and where to configure it. It covers the security/licensing system, the popup control panel, and every plugin that runs on the portal sites set in the Admin Panel.
 
 Settings are toggled from the extension's popup (click the toolbar icon). Most plugins are off by default — enable the ones you want under **Show Settings** in the popup, then click **Save Configuration**.
 
@@ -15,20 +15,24 @@ Each installation gets a random ID generated once and persisted locally, and the
 
 ### License Activation (`setup.html`)
 Shown automatically on first install, or whenever the extension isn't yet licensed. The user:
-1. Sees their machine fingerprint (with a "click to copy" shortcut).
-2. Enters a license key (issued by an admin).
-3. If the fingerprint isn't on the allowlist, the page shows an "Unauthorized Machine" message with a pre-filled **Email Admin for Access** button (fills in the fingerprint automatically).
-4. If both the fingerprint and license key check out, the license activates and the page closes.
+1. Enters a license key (issued by an admin). Only its SHA-256 hash is sent.
+2. The server (`activate_device`) checks the machine's fingerprint and the key. If the fingerprint isn't on the allowlist, the page shows an "Unauthorized Machine" message with the fingerprint (click to copy) and, when an admin has set a support email, a pre-filled **Email Admin for Access** button.
+3. If both check out, the server issues a token and the list of portal sites.
+4. **One more step:** Chrome asks the user to allow the extension on those sites (**Allow access**). Then the page closes.
 
-Re-opening `setup.html` on an already-activated machine re-validates the license (fingerprint still on the allowlist, license token still correct) rather than blindly trusting a cached flag — if access was later revoked, the activation form reappears instead of an "already activated" message.
+Re-opening `setup.html` on an already-activated machine asks the server again rather than trusting a cached flag — if access was later revoked, the activation form reappears instead of an "already activated" message.
 
-### Fingerprint Allowlist (online, in Supabase)
+### Fingerprint Allowlist and server check (online, in Supabase)
 The list of authorized machines lives in a Supabase database (table `allowed_fingerprints`; see `supabase/setup.sql`). Admins change it from the **Admin Panel** — no code edits, commits or pushes needed.
-- Every extension downloads the list when it starts and every 5 minutes, and keeps the last copy so it keeps working offline.
-- The activation page downloads the latest list before checking, so a new user can activate as soon as an admin has added them.
-- So adding a fingerprint reaches everyone within about 5 minutes, and removing one revokes access within about 5 minutes.
-- `js/fingerprints.js` is intentionally empty: a machine is allowed only if it is enabled in the Admin Panel. A new install downloads the online list (on start-up and when the setup page opens) before it can be activated. `supabase/setup.sql` no longer seeds any fingerprints, so re-running it never brings deleted ones back.
-- Anyone with the extension can read the list (the entries are hashes of random install IDs); only admins can change it. The database itself enforces this, not the extension.
+- The extension never downloads the list. It asks the server about its own machine (`check_device`) on start-up and every 5 minutes, and keeps the last answer so it keeps working offline.
+- So a new user can activate as soon as an admin has added them, and disabling or removing a machine (or its license key) locks it within about 5 minutes.
+- Only signed-in admins can read the fingerprint and license-key lists; the extension's public key cannot. The database enforces this.
+- `supabase/setup.sql` seeds no fingerprints and no license keys, so re-running it never brings deleted ones back.
+
+### Portal Sites (online, in Supabase)
+The portal addresses are not in the source code or `manifest.json`. Admins keep them in the Admin Panel's **Portal Sites** tab (key, tab name, address, order, active). Activated machines receive the active sites with each server check; the user allows them once in Chrome (setup page, or an **Allow access** notice in the popup when a new site appears), and the extension runs its page features on exactly the allowed sites. The site key links a site to its saved login in the popup and its region tab on the Task Queue.
+
+The same tab has **Settings**: the support email shown on the setup page, and the header lines of the Daily Task Report (also shown under the popup title).
 
 ### Enforcement
 Every real feature — every portal plugin in `content.js`, and the popup's controls — checks `LicenseGuard.isLicensed()` (in `js/auth.js`) before doing anything. An unlicensed or de-registered machine sees a "🔒 Extension Locked" banner on the portal instead of any plugin running, and the popup redirects to the activation page instead of showing its controls. This re-checks live, so revoking a fingerprint takes effect the next time the page or popup is opened (no need to wait for a full browser restart).
@@ -54,7 +58,7 @@ A daily task tracker (Scan ID, Portal, Task Name, Status, Remarks):
 - Tasks are also captured automatically: visiting the Task Queue page logs any task showing a "Work Task" button into today's list (deduplicated).
 
 ### Portal Credentials
-Per-region login (Username/Password) for AMS, EMEA, SGP, APAC, and EU portals, used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons. Passwords are stored encrypted (AES-GCM, with a key that can't be read out of the browser), so they can't be read by simply opening the extension's storage. This protects against casual viewing, not against someone with full access to your computer and browser profile. If the browser's site data for the extension is cleared, saved passwords can't be decrypted and need to be entered again.
+Per-region login (Username/Password) for each portal site (matched by the site's key), used by the **AutoLogin** plugin (see below). **Save Credential** / **Reset Credential** buttons. Passwords are stored encrypted (AES-GCM, with a key that can't be read out of the browser), so they can't be read by simply opening the extension's storage. This protects against casual viewing, not against someone with full access to your computer and browser profile. If the browser's site data for the extension is cleared, saved passwords can't be decrypted and need to be entered again.
 
 ### Font Style
 Pick a font from a large preset list; applied site-wide on portal pages via the **Change Font Style** setting.
@@ -77,13 +81,13 @@ Username, Shift, Full Name, Email, and a scan-file save location — used by the
 
 | Setting | What it does |
 |---|---|
-| **Display Portal Shortcuts** | Adds AMS / EU / EMEA / SGP / APAC tabs above the task list for quickly switching regions, each showing a live badge with that region's pending task count (color-coded: gray = 0, yellow = under 10, red = 10+). Also adds a Scanner Farm shortcut tab when available. |
+| **Display Portal Shortcuts** | Adds one tab per portal site (Admin Panel, Portal Sites) above the task list for quickly switching regions, each showing a live badge with that region's pending task count (color-coded: gray = 0, yellow = under 10, red = 10+). Also adds a Scanner Farm shortcut tab when available. |
 | **Filter by Assessment Type** | Adds "All / Dynamic (n) / DAST (n)" buttons above the task list to filter tiles by assessment type. |
 | **Filter by Task Type** | Adds one filter button per task type present on the page (e.g. "PS: 3", "QA1: 2"), each showing task counts; clicking one shows only tiles of that type. |
 | **Color Coded Task** | Colors each task tile's background based on its task type, using the colors set in the popup's Task Color Picker. Also scrolls the browser tab title to show the total task count. |
 | **Priority Scan / Nearing SLA Highlight** | Adds a red "Prioritized" label next to any task whose elapsed SLA timer is 1+ days and any hours over (i.e. clearly overdue). |
 | **Blackout Scanning Window Highlight** | Bolds and color-codes "Blackout Begins" (red), "Blackout Ends" (green), and "Inside Blackout Window" (brown) labels so blackout status is easy to spot at a glance. |
-| **Display Tester Names and FOD Connect Status** | For each task tile, fetches the scan's detail pages in the background and adds the relevant tester/status info directly on the tile — e.g. QA1/QA2/Remediation tester names on Review tasks, FOD Connect status and automated scan status on Prep/Monitor tasks, workflow tester names (AS/BL/AC/IV) on those task types. |
+| **Display Tester Names and Connect Status** | For each task tile, fetches the scan's detail pages in the background and adds the relevant tester/status info directly on the tile — e.g. QA1/QA2/Remediation tester names on Review tasks, Connect status and automated scan status on Prep/Monitor tasks, workflow tester names (AS/BL/AC/IV) on those task types. |
 | **Display Claimed Machine on Task Queue** | Fetches each task's Overview page and shows which scanner VM is assigned directly on the tile, with a link to it (or a "claim a machine" shortcut if unassigned). |
 
 ---
@@ -162,7 +166,7 @@ A site-wide **Change Font Style** and an **auto-refresh** timer (reloads the pag
 Runs continuously while the browser is open (not tied to any single tab):
 
 - **Update button** — the popup's **Update now** button updates the extension through a native-messaging helper (`updater/portal-updater.ps1`, registered once by `updater/setup-update-button.bat`). The helper runs `git pull` in the clone — a window is shown, nothing runs in the background — and the extension then reloads onto the new files. It only runs when the button is clicked, and only this extension may start it. If the helper isn't set up, the popup still offers a manual `git pull` + **Reload** path. Local edits or commits stop the update instead of being overwritten.
-- **Live Task Queue counters** — every 5 seconds, fetches each region's Task Queue page (AMS, EU, EMEA, SGP, APAC) and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
+- **Live Task Queue counters** — every 5 seconds, fetches each allowed portal site's Task Queue page and pushes the pending-task counts to any open portal tab, powering the region badges used by **Display Portal Shortcuts**. If Chrome puts the extension's background worker to sleep, a 30-second alarm wakes it and the 5-second refresh resumes, so counts are never more than about 30 seconds old.
 - **Auto-open setup on install** — the first time the extension is installed, if no license is active yet, it automatically opens the activation page.
 
 ---

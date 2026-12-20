@@ -20,7 +20,7 @@ function agentCheckbox() {
         const location = data.location || "";
         const currentUrl = window.location.href;
         const urlPattern =
-          /^https:\/\/admin\..*\.fortify\.com\/Agent\/Detail\/.*/;
+          /^https:\/\/[^/]+\/Agent\/Detail\/.*/;
 
         if (!urlPattern.test(currentUrl)) return;
 

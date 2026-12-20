@@ -15,7 +15,7 @@ function copycreds() {
     if (data.formauthCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Overview.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Overview.*/;
 
       if (urlPattern.test(currentUrl)) {
         const allowedHeaderSets = [
@@ -185,7 +185,7 @@ function noteCheckbox() {
     if (data.noteCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/Dynamic\/Overview.*/;
+        /^https:\/\/[^/]+\/Dynamic\/Overview.*/;
 
       if (urlPattern.test(currentUrl)) {
         try {
@@ -252,7 +252,7 @@ function machineCheckbox() {
     if (data.machineCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/Dynamic\/Overview.*/;
+        /^https:\/\/[^/]+\/Dynamic\/Overview.*/;
 
       if (urlPattern.test(currentUrl)) {
         try {
@@ -364,7 +364,7 @@ function defaultsetCheckbox() {
     var currentUrl = window.location.href;
 
     var urlPattern =
-      /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Overview.*/;
+      /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Overview.*/;
 
     if (!urlPattern.test(currentUrl)) return;
 
@@ -457,7 +457,7 @@ function defaultsetCheckbox() {
       if (area === "local" && changes.defaultSettingsList) loadRules(checkSettings);
     });
 
-    // Re-check whenever Fortify modifies the page
+    // Re-check whenever the portal modifies the page
     var observer = new MutationObserver(function () {
       checkSettings();
     });
@@ -497,7 +497,7 @@ function urlCheckbox() {
     if (data.urlCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Overview.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Overview.*/;
 
       if (urlPattern.test(currentUrl)) {
         // Create buttons

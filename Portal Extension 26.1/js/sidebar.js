@@ -2,17 +2,24 @@
 // the current login session. A token copied from one person's session
 // stops working for everyone else (and for that person after they log out),
 // so read a fresh one from the Vulnerability Library page each time.
-const VULN_LIBRARY_PAGE = "https://admin.ams.fortify.com/VulnerabilityLibrary";
+// The library is read from the "ams" portal site (Admin Panel, Portal
+// Sites), or the first site when there is none with that key.
+async function vulnLibrarySite() {
+  const sites = await PortalSites.ready;
+  const site = PortalSites.byKey("ams") || sites[0];
+  if (!site) throw new Error("No portal sites are set up yet");
+  return site;
+}
 
-async function getRequestVerificationToken() {
-  const response = await fetch(VULN_LIBRARY_PAGE, { credentials: "include" });
+async function getRequestVerificationToken(site) {
+  const response = await fetch(`${site.origin}/VulnerabilityLibrary`, { credentials: "include" });
   if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
 
   const html = await response.text();
   const doc = new DOMParser().parseFromString(html, "text/html");
   const token = doc.querySelector('input[name="__RequestVerificationToken"]')?.value;
   if (!token) {
-    throw new Error("No request verification token found (are you logged in to AMS?)");
+    throw new Error(`No request verification token found (are you logged in to ${site.label}?)`);
   }
   return token;
 }
@@ -40,9 +47,10 @@ document.addEventListener("DOMContentLoaded", () => {
     tableContainer.innerHTML = "<p>Loading...</p>";
 
     try {
-      const token = await getRequestVerificationToken();
+      const site = await vulnLibrarySite();
+      const token = await getRequestVerificationToken(site);
       const response = await fetch(
-        "https://admin.ams.fortify.com/VulnerabilityLibrary/GetVulnLibraryTable",
+        `${site.origin}/VulnerabilityLibrary/GetVulnLibraryTable`,
         {
           method: "POST",
           headers: {

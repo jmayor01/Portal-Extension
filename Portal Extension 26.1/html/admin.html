@@ -68,6 +68,7 @@
             <button class="tab" data-tab="codegroups" role="tab" type="button">Vuln Groups</button>
             <button class="tab" data-tab="notes" role="tab" type="button">Note Templates</button>
             <button class="tab" data-tab="defaults" role="tab" type="button">Default Settings</button>
+            <button class="tab" data-tab="sites" role="tab" type="button">Portal Sites</button>
             <button class="tab" data-tab="licenses" role="tab" type="button">Licenses</button>
             <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
         </nav>
@@ -240,6 +241,58 @@
                 </div>
             </section>
 
+            <!-- Portal sites and settings (kept on the server, not in the source code) -->
+            <section id="panel-sites" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Portal Sites</h2>
+                        <p class="muted">The portal addresses the extension works on. They are not in the extension&rsquo;s source code: activated machines receive this list from the server, and each user allows the sites once in Chrome (the popup or setup page asks). The key links a site to its saved login in the popup (for example <code>ams</code> uses the AMS email and password) and its queue tab. Turn off <em>Active</em> to hide a site without deleting it. Users get changes within about 5 minutes.</p>
+                    </div>
+                    <div class="add-grid site-add">
+                        <input type="text" id="site-key" placeholder="Key (e.g. ams)" maxlength="20" autocomplete="off" spellcheck="false">
+                        <input type="text" id="site-label" placeholder="Tab name (e.g. AMS)" maxlength="40" autocomplete="off">
+                        <input type="url" id="site-origin" placeholder="Address (https://portal.example.com)" maxlength="200" autocomplete="off" spellcheck="false">
+                        <button id="site-add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="site-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="site-list-count" class="count"></span>
+                        <button id="site-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Key</th><th>Tab name</th><th>Address</th><th>Active</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="sites-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Settings</h2>
+                        <p class="muted">Texts the extension shows that are kept on the server instead of in the source code.</p>
+                    </div>
+                    <div class="settings-grid">
+                        <label for="set-support-email">Support email</label>
+                        <div>
+                            <input type="email" id="set-support-email" maxlength="200" placeholder="name@example.com" autocomplete="off">
+                            <p class="muted small">Shown on the setup page (&ldquo;please email &hellip;&rdquo;) and used for the &ldquo;Email Admin for Access&rdquo; button. Anyone can read it, even before activation. Leave empty to say &ldquo;contact your administrator&rdquo;.</p>
+                        </div>
+                        <label for="set-report-header">Daily report header</label>
+                        <div>
+                            <textarea id="set-report-header" rows="3" maxlength="500" placeholder="One line per row, e.g. the team name"></textarea>
+                            <p class="muted small">Lines printed under &ldquo;Daily Task Report&rdquo; in the popup&rsquo;s DTR email. Only activated machines receive it.</p>
+                        </div>
+                    </div>
+                    <div class="toolbar">
+                        <p id="set-action-msg" class="action-msg"></p>
+                        <button id="set-save-btn" class="btn btn-primary btn-sm" type="button">Save settings</button>
+                    </div>
+                </div>
+            </section>
+
             <!-- License keys (superadmin manages; admin views) -->
             <section id="panel-licenses" class="panel">
                 <div class="card">
@@ -248,7 +301,7 @@
                         <p class="muted">Keys the setup page accepts to activate the extension. Only the SHA-256 hash is stored &mdash; never the plaintext. <strong id="lic-role-note"></strong></p>
                     </div>
                     <div class="add-grid lic-add superadmin-only" id="lic-add-row">
-                        <input type="text" id="lic-label" placeholder="Label (e.g. APJ, EMEA)" maxlength="80">
+                        <input type="text" id="lic-label" placeholder="Label (e.g. Team A)" maxlength="80">
                         <input type="text" id="lic-key" placeholder="License key (plaintext &mdash; stored hashed)">
                         <button id="lic-add-btn" class="btn btn-primary">Add</button>
                     </div>
@@ -273,7 +326,7 @@
                 <div class="card">
                     <div class="card-head">
                         <h2>Admin Accounts</h2>
-                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types, vuln groups, note templates and default settings and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
+                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types, vuln groups, note templates, default settings and portal sites and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
                     </div>
                     <div class="add-grid admins-add">
                         <input type="email" id="admin-new-email" placeholder="New admin email" autocomplete="off">

@@ -4,7 +4,7 @@ function alignCheckbox() {
     if (data.alignCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/EventLog.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/EventLog.*/;
 
       if (urlPattern.test(currentUrl)) {
         // Apply styles to the table element with a 3-second delay

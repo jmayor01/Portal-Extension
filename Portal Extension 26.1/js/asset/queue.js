@@ -66,7 +66,7 @@ async function fetchData(url, callback, errorCallback = null) {
 function isQueuePage(pattern = null) {
   const currentUrl = window.location.href;
   const urlPattern =
-    pattern || /^https:\/\/admin\..*\.fortify\.com\/Task\/Queue.*/;
+    pattern || /^https:\/\/[^/]+\/Task\/Queue.*/;
   return urlPattern.test(currentUrl);
 }
 
@@ -212,10 +212,9 @@ async function colorCodedTask() {
           ? DEFAULT_TASK_TYPES
           : [];
     const overrides = data.taskColorOverrides || {};
-    const currentUrl = window.location.href;
-    const isSgp = /^https:\/\/admin\.sgp\.fortify\.com\/Task\/Queue.*/.test(
-      currentUrl
-    );
+    // The "sgp" site (Admin Panel, Portal Sites) uses its own task-type IDs.
+    await PortalSites.ready;
+    const isSgp = PortalSites.current()?.key === "sgp";
 
     taskTypes = buildTaskTypeMap(list, overrides, isSgp);
 
@@ -270,6 +269,10 @@ function buildTaskTypeMap(list, overrides, isSgp) {
   return map;
 }
 
+// The portal's own name, from the page title before the extension changes it
+// ("Task Queue | <name>").
+const PORTAL_TITLE_NAME = (document.title.split("|").pop() || "").trim();
+
 /**
  * Updates page title with scrolling task count
  */
@@ -282,7 +285,7 @@ function updatePageTitle() {
   (function titleScroller(text) {
     document.title = text;
     setTimeout(() => titleScroller(text.slice(1) + text[0]), 500);
-  })(`${total} Found on Task Queue | Fortify on Demand`);
+  })(`${total} Found on Task Queue${PORTAL_TITLE_NAME ? ` | ${PORTAL_TITLE_NAME}` : ""}`);
 }
 
 // ============================================================================
@@ -359,32 +362,19 @@ async function insertTabs() {
     const main = document.querySelector(".main-content");
     if (!main) return;
 
-    const currentOrigin = window.location.origin;
     const currentHref = window.location.href;
     const pathAndQuery = window.location.pathname + window.location.search;
 
-    const regionChecks = {
-      isAMS: currentHref.startsWith("https://admin.ams.fortify.com/"),
-      isEU: currentHref.startsWith("https://admin.eu.fortify.com/"),
-      isEMEA: currentHref.startsWith("https://admin.emea.fortify.com/"),
-      isSGP: currentHref.startsWith("https://admin.sgp.fortify.com/"),
-      isAPAC: currentHref.startsWith("https://admin.apac.fortify.com/"),
-    };
-
-    const scannerFarmMap = {
-      "https://admin.ams.fortify.com": "https://admin.ams.fortify.com/Dynamic/ScannerFarm",
-      "https://admin.eu.fortify.com": "https://admin.eu.fortify.com/Dynamic/ScannerFarm",
-      "https://admin.emea.fortify.com": "https://admin.emea.fortify.com/Dynamic/ScannerFarm",
-      "https://admin.sgp.fortify.com": "https://admin.sgp.fortify.com/Dynamic/ScannerFarm",
-      "https://admin.apac.fortify.com": "https://admin.apac.fortify.com/Dynamic/ScannerFarm",
-    };
-
-    const scannerHref = scannerFarmMap[currentOrigin];
+    // One tab per portal site (Admin Panel, Portal Sites), in its order.
+    const sites = await PortalSites.ready;
+    const current = PortalSites.current();
+    const scannerHref = current ? `${current.origin}/Dynamic/ScannerFarm` : null;
     const isScannerActive = currentHref === scannerHref;
 
     // Build tabs HTML
     const tabsHTML = buildTabsHTML(
-      regionChecks,
+      sites,
+      current,
       pathAndQuery,
       scannerHref,
       isScannerActive
@@ -396,7 +386,7 @@ async function insertTabs() {
     main.prepend(tabsWrapper);
 
     // Setup badge updates
-    setupBadgeUpdates();
+    setupBadgeUpdates(sites);
   } catch (error) {
     console.error("Error in insertTabs:", error);
   }
@@ -405,26 +395,23 @@ async function insertTabs() {
 /**
  * Builds the tabs HTML structure
  */
-function buildTabsHTML(regionChecks, pathAndQuery, scannerHref, isScannerActive) {
+function escapeTabText(value) {
+  return String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function buildTabsHTML(sites, current, pathAndQuery, scannerHref, isScannerActive) {
+  const tabs = sites
+    .map(
+      (site) => `
+          <li class="nav-item">
+            <a class="nav-link ${current && site.key === current.key ? "active" : ""}" id="${site.key}-tab" href="${escapeTabText(site.origin + pathAndQuery)}">${escapeTabText(site.label)}</a>
+          </li>`,
+    )
+    .join("");
   return `
     <div class="content-container d-flex justify-content-between align-items-center">
       <div class="flex-grow-1 d-flex justify-content-center">
-        <ul class="nav nav-tabs" id="myTab" role="tablist">
-          <li class="nav-item">
-            <a class="nav-link ${regionChecks.isAMS ? "active" : ""}" id="ams-tab" href="https://admin.ams.fortify.com${pathAndQuery}">AMS</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link ${regionChecks.isEU ? "active" : ""}" id="eu-tab" href="https://admin.eu.fortify.com${pathAndQuery}">EU</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link ${regionChecks.isEMEA ? "active" : ""}" id="emea-tab" href="https://admin.emea.fortify.com${pathAndQuery}">EMEA</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link ${regionChecks.isSGP ? "active" : ""}" id="sgp-tab" href="https://admin.sgp.fortify.com${pathAndQuery}">SGP</a>
-          </li>
-          <li class="nav-item">
-            <a class="nav-link ${regionChecks.isAPAC ? "active" : ""}" id="apac-tab" href="https://admin.apac.fortify.com${pathAndQuery}">APAC</a>
-          </li>
+        <ul class="nav nav-tabs" id="myTab" role="tablist">${tabs}
         </ul>
       </div>
       ${
@@ -444,14 +431,8 @@ function buildTabsHTML(regionChecks, pathAndQuery, scannerHref, isScannerActive)
 /**
  * Sets up badge update listeners and initial fetch
  */
-function setupBadgeUpdates() {
-  const regionMap = {
-    "ams-tab": "ams",
-    "eu-tab": "eu",
-    "emea-tab": "emea",
-    "apac-tab": "apac",
-    "sgp-tab": "sgp",
-  };
+function setupBadgeUpdates(sites) {
+  const regionMap = Object.fromEntries(sites.map((site) => [`${site.key}-tab`, site.key]));
 
   // Listen for background updates
   chrome.runtime.onMessage.addListener((msg) => {
@@ -511,11 +492,11 @@ function getBadgeColor(count) {
 }
 
 // ============================================================================
-// TESTER NAMES AND FOD CONNECT STATUS
+// TESTER NAMES AND CONNECT STATUS
 // ============================================================================
 
 /**
- * Displays tester names and FOD Connect status on task tiles
+ * Displays tester names and Connect status on task tiles
  */
 async function testersCheckbox() {
   const data = await getStorageData(["testersCheckboxEnabled"]);
@@ -621,14 +602,14 @@ function handleReview(scanId, infoContainer, statloc) {
  * Handler for Prep tasks (64)
  */
 function handlePrep(scanId, infoContainer, statloc) {
-  handleFODConnectStatus(scanId, statloc);
+  handleConnectStatus(scanId, statloc);
 }
 
 /**
  * Handler for Monitor tasks (4)
  */
 function handleMonitor(scanId, infoContainer, statloc) {
-  handleFODConnectStatus(scanId, statloc, () => {
+  handleConnectStatus(scanId, statloc, () => {
     const tasksUrl = `${window.location.origin}/Dynamic/Tasks/${scanId}`;
     fetchData(tasksUrl, (doc) => {
       const divElements = doc.querySelectorAll(".workflow-panel-row");
@@ -649,9 +630,9 @@ function handleMonitor(scanId, infoContainer, statloc) {
 }
 
 /**
- * Handles FOD Connect status display
+ * Handles Connect status display
  */
-function handleFODConnectStatus(scanId, statloc, callback = null) {
+function handleConnectStatus(scanId, statloc, callback = null) {
   const url = `${window.location.origin}/Dynamic/Overview/${scanId}`;
   fetchData(url, (doc) => {
     const fdcElement = doc.querySelector(".col-sm-6")?.childNodes[5]?.childNodes[5]?.childNodes[3];
@@ -661,10 +642,10 @@ function handleFODConnectStatus(scanId, statloc, callback = null) {
     const div = document.createElement("div");
     div.className = "task-col stat";
     div.innerHTML = `
-      <div class="task-tile-completed-by" title="Fortify on Demand Connect Status">
-        <div class="caption" title="Fortify on Demand Connect Status">
+      <div class="task-tile-completed-by" title="Connect Status">
+        <div class="caption" title="Connect Status">
           <b style="color:${fdccolor}; font-weight: bold; text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);">
-            Fortify on Demand Connect:
+            Connect:
           </b>
         </div>
         <div style="color:${fdccolor}; font-weight: bold; text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);" class="value">
@@ -734,7 +715,9 @@ function handleQA1(scanId, infoContainer, statloc) {
   const url = `${window.location.origin}/Dynamic/Tasks/${scanId}`;
   fetchData(url, (doc) => {
     const divElements = doc.querySelectorAll(".workflow-panel-row");
-    const testerInfo = extractTesterInfo(divElements, ["Preparation and Setup", "Monitor WebInspect"]);
+    // "Monitor" matches the monitoring stage whatever the portal calls the
+    // scanner after it ("Monitor <scanner>").
+    const testerInfo = extractTesterInfo(divElements, ["Preparation and Setup", "Monitor"]);
 
     if (testerInfo["Preparation and Setup"]) {
       const testerNamePS = testerInfo["Preparation and Setup"] === "activity completed"
@@ -743,8 +726,8 @@ function handleQA1(scanId, infoContainer, statloc) {
       appendInfo("PS:", testerNamePS, "quaternary", "Preparation and Setup", infoContainer);
     }
 
-    if (testerInfo["Monitor WebInspect"]) {
-      appendInfo("M:", testerInfo["Monitor WebInspect"], "quaternary", "Monitor", infoContainer);
+    if (testerInfo["Monitor"]) {
+      appendInfo("M:", testerInfo["Monitor"], "quaternary", "Monitor", infoContainer);
     }
   });
 }
@@ -763,8 +746,9 @@ function extractTesterInfo(divElements, targetStages) {
   const info = {};
   divElements.forEach((divElement) => {
     const spanValue = divElement.textContent.trim();
-    if (targetStages.includes(spanValue)) {
-      info[spanValue] = divElement.getAttribute("title") || "";
+    const stage = targetStages.find((t) => spanValue === t || spanValue.startsWith(`${t} `));
+    if (stage && !(stage in info)) {
+      info[stage] = divElement.getAttribute("title") || "";
     }
   });
   return info;

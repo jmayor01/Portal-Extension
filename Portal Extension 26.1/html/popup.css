@@ -2407,3 +2407,42 @@ body.dark-mode .modal-cancel {
   color: #888;
   font-size: 13px;
 }
+
+/* Portal access request (shown when the user has not allowed a portal site) */
+.site-access-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-soft-border);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: inherit;
+  font-size: 13px;
+}
+
+.site-access-notice[hidden],
+#popupSubtitle[hidden] {
+  display: none;
+}
+
+.site-access-notice span {
+  flex: 1;
+}
+
+.site-access-notice button {
+  flex: none;
+  width: auto;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.site-access-notice button:hover {
+  background: var(--accent-hover);
+}

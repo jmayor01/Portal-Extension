@@ -33,20 +33,13 @@
                 Activate
             </button>
             
-            <div id="message" role="alert" aria-live="polite"></div>
-            
-            <p class="contact">
-                If you encounter any issues, please email 
-                <a href="mailto:jmayor@opentext.com" aria-label="Contact support via email">
-                    jmayor@opentext.com
-                </a>
-            </p>
+            <p class="contact" id="contact"></p>
         </form>
+
+        <div id="message" class="message" role="alert" aria-live="polite"></div>
     </div>
     
-    <!-- ✅ CRITICAL: Load fingerprints.js FIRST, then setup.js -->
-    <script src="../js/fingerprints.js"></script>
-    <script src="../js/license-keys.js"></script>
+    <script src="../js/portal-sites.js"></script>
     <script src="../js/password-toggle.js"></script>
     <script src="../js/setup.js"></script>
 </body>

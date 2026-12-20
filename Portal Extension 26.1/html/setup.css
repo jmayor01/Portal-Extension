@@ -348,3 +348,36 @@ code.fingerprint:hover {
   background: #e8e8e8;
   border-color: #999;
 }
+/* ================================
+   Site access step
+   ================================ */
+
+#message {
+  margin-top: 20px;
+}
+
+.grant-btn {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 10px 22px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.grant-btn:hover {
+  filter: brightness(1.08);
+}
+
+.grant-btn:focus-visible {
+  outline: 3px solid rgba(102, 126, 234, 0.5);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}

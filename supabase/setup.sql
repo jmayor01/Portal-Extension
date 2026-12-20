@@ -5,10 +5,11 @@
 -- this whole file -> Run. Running it again is safe.
 --
 -- What it sets up:
---   allowed_fingerprints  the allowlist every extension downloads.
---                         Anyone with the publishable key can READ it (the
---                         entries are hashes of random install IDs).
---                         Only admins can ADD or REMOVE entries.
+--   allowed_fingerprints  the machines allowed to activate the extension.
+--                         Only signed-in admins can read or change it; the
+--                         extension never downloads it (activate_device and
+--                         check_device, at the end of this file, check one
+--                         machine at a time on the server).
 --   admins                which Supabase Auth users are admins. Managed
 --                         here in the dashboard, never from the extension.
 -- ============================================================================
@@ -33,27 +34,20 @@ alter table public.allowed_fingerprints
 alter table public.allowed_fingerprints enable row level security;
 alter table public.admins enable row level security;
 
--- Table privileges: read for everyone, add/remove for signed-in users
--- (the policies below then limit add/remove to admins).
+-- Table privileges: signed-in users only (the policies below then limit
+-- everything to admins). The publishable key (anon) cannot read the list.
 revoke all on public.allowed_fingerprints from anon, authenticated;
-grant select on public.allowed_fingerprints to anon, authenticated;
+grant select on public.allowed_fingerprints to authenticated;
 grant insert (fingerprint, label), delete on public.allowed_fingerprints to authenticated;
 
 revoke all on public.admins from anon, authenticated;
 grant select on public.admins to authenticated;
 
 -- Policies
--- Extensions only ever see ENABLED fingerprints, so a disabled machine loses
--- access even on an extension version that does not know about "enabled".
--- Admins see every row so they can switch machines back on.
--- (Two policies: the anon role cannot read public.admins, so the admin check
--- must only ever run for signed-in users.)
+-- Only admins read the list. (Older versions of this file let anyone read
+-- the enabled fingerprints; those policies are removed here.)
 drop policy if exists "Anyone can read the allowlist" on public.allowed_fingerprints;
 drop policy if exists "Anyone can read enabled fingerprints" on public.allowed_fingerprints;
-create policy "Anyone can read enabled fingerprints"
-  on public.allowed_fingerprints for select
-  to anon, authenticated
-  using (enabled);
 
 drop policy if exists "Admins can read every fingerprint" on public.allowed_fingerprints;
 create policy "Admins can read every fingerprint"
@@ -183,7 +177,7 @@ create policy "Admins can remove task types"
 -- hard-coded in js/asset/queue.js. Re-running leaves existing rows untouched.
 insert into public.task_types (key, label, short_name, icon, default_color, portal_ids, sgp_ids, sort_order) values
   ('prep',     'Preparation and Setup',       'PS',         'fa-cog',            '#ffb55a', '{64,9}',   '{9}',  1),
-  ('monitor',  'Monitoring Webinspect',       'Monitor',    'fa-search',         '#8CA4CC', '{4}',      '{10}', 2),
+  ('monitor',  'Monitoring',                  'Monitor',    'fa-search',         '#8CA4CC', '{4}',      '{10}', 2),
   ('qa1',      'Quality 1',                   'QA1',        'fa-star',           '#7ad3c6', '{5}',      '{11}', 3),
   ('auth',     'Authentication and Session',  'AS',         'fa-lock',           '#beb9db', '{84,10,11}','{84}', 4),
   ('business', 'Business Logic',              'BL',         'fa-code',           '#90E0EF', '{85}',     '{85}', 5),
@@ -429,11 +423,10 @@ on conflict (key) do nothing;
 -- license_keys  the SHA-256 hashes of the license keys the setup page accepts.
 --               Only the hash is stored (never the plaintext), the same secrecy
 --               level as the old hard-coded list. The setup page hashes what the
---               user types and checks it against the active hashes it has synced.
---               Anyone with the publishable key can read the hash + active flag
---               (the extension needs them to validate activation); the human-
---               readable label is visible to signed-in admins only. Only
---               SUPERADMINS can add / edit / remove rows; plain admins can view.
+--               user types and activate_device() (end of this file) checks it
+--               on the server. Only signed-in admins can read the table; the
+--               publishable key cannot. Only SUPERADMINS can add / edit /
+--               remove rows; plain admins can view.
 -- ============================================================================
 
 create table if not exists public.license_keys (
@@ -449,19 +442,18 @@ create table if not exists public.license_keys (
 
 alter table public.license_keys enable row level security;
 
--- The extension (anon) may read only the hash + active flag; signed-in admins
--- read the whole row (incl. the label). Writes are limited to superadmins by
--- the policies below.
+-- Admins read the whole row; the publishable key (anon) reads nothing.
+-- Writes are limited to superadmins by the policies below.
 revoke all on public.license_keys from anon, authenticated;
-grant select (key_hash, active) on public.license_keys to anon;
 grant select on public.license_keys to authenticated;
 grant insert, update, delete on public.license_keys to authenticated;
 
 drop policy if exists "Anyone can read license keys" on public.license_keys;
-create policy "Anyone can read license keys"
+drop policy if exists "Admins can read license keys" on public.license_keys;
+create policy "Admins can read license keys"
   on public.license_keys for select
-  to anon, authenticated
-  using (true);
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
 
 drop policy if exists "Superadmins can add license keys" on public.license_keys;
 create policy "Superadmins can add license keys"
@@ -482,19 +474,8 @@ create policy "Superadmins can remove license keys"
   to authenticated
   using (exists (select 1 from public.admins a where a.user_id = (select auth.uid()) and a.role = 'superadmin'));
 
--- Seed the keys the extension shipped with (hashes only), so activation keeps
--- working. These came from allowedLicenseHashes in js/setup.js. Re-running
--- leaves existing rows untouched.
-insert into public.license_keys (label, key_hash, sort_order) values
-  ('APJTEAM', '9aa94e31e90dced542f3e540f8390df17ffde60d92aeafcf4b58a9173d4009df', 1),
-  ('APJ', 'a05e38e1e48ee2d80721d31777d46c9a83ab237295b839960608b033d642605b', 2),
-  ('EMEA', '7e3a78f9aa16d14453f363271db2973b903b3949684f0f4be5abba0d3f070460', 3),
-  ('NALA', '49d1b8b62184ec495253d77182ea0488b03dd6aa020db1d22aced7da02733f0c', 4),
-  ('AVALON', '20f5ef1259f6d3f7fe51b5bafac61af2082ad2e3321ac0919bf7ab8316c45e14', 5),
-  ('JMAYOR01', '3e5844bb153304013c902e36b8c9d19389e7266bd06be7f7f87b55a950936248', 6),
-  ('', 'bdf902f7a3e9da2a7cfc6fdad15810aa69e44f89fcb45d924f07ebacdc993148', 7),
-  ('', '1cae41978232cdf96cefaf6b907fe59d68bcc90d3d4e24bba779f0dac5701050', 8)
-on conflict (key_hash) do nothing;
+-- No keys are seeded: add them from the Admin Panel's Licenses tab. Re-running
+-- this file never adds, changes or removes keys.
 
 
 -- ============================================================================
@@ -589,7 +570,7 @@ Status (Running/Paused/Complete): {stat}
 {vmname}
 Machine: {vm}
 Scan Policy used (Standard/Passive): {policy} Policy
-FOD Elapsed Time: {SLA}
+Elapsed Time: {SLA}
 WI Duration: {duration}
 Scan ID:
 Tree Restricted to Directory (Y/N): {restrictToDirectory}
@@ -617,7 +598,7 @@ Status (Running/Paused/Complete): {stat}
 {vmname}
 Machine: {vm}
 Scan Policy used (Standard/Passive): {policy} Policy
-FOD Elapsed Time: {SLA}
+Elapsed Time: {SLA}
 WI Duration: {duration}
 Scan ID: {scanid}
 Tree Restricted to Directory (Y/N): {restrictToDirectory}
@@ -642,7 +623,7 @@ Status (Running/Paused/Complete): {stat}
 {vmname}
 Machine: {vm}
 Scan Policy used (Standard/Passive): {policy} Policy
-FOD Elapsed Time: {SLA}
+Elapsed Time: {SLA}
 WI Duration: {duration}
 Scan ID:{scanid}
 Tree Restricted to Directory (Y/N): {restrictToDirectory}
@@ -754,7 +735,6 @@ insert into public.default_settings (key, label, expected, sort_order) values
   ('allow_form_submissions_during_crawl', 'Allow form submissions during crawl', 'Yes', 3),
   ('exclude_urls_which_contain', 'Exclude URLs which contain', '(not specified)', 4),
   ('include_urls', 'Include URLs', '(not specified)', 5),
-  ('use_fortify_on_demand_connect', 'Use Fortify on Demand Connect', 'No', 6),
   ('proxy_ip_address', 'Proxy IP Address', '', 7),
   ('proxy_account', 'Proxy Account', '', 8),
   ('password', 'Password', '', 9),
@@ -772,23 +752,275 @@ on conflict do nothing;
 
 
 -- ============================================================================
--- Portal Extension: allowlist size (added with fingerprint Enable / Disable).
+-- Portal Extension: server-side activation and portal sites.
 --
--- The extension ignores an empty allowlist download, because a misconfigured
--- database also answers []. When every fingerprint is disabled the answer is
--- legitimately empty; this returns how many rows exist (enabled or not) so
--- the extension can tell the two apart. It reveals a number, nothing else.
+-- Replaces three things that used to be public: the fingerprint allowlist
+-- and license-key hashes every extension downloaded, and the secret the
+-- extension used to sign its own activation. Now the server decides.
+--
+-- portal_sites        the portal addresses the extension works on. They are
+--                     NOT in the extension's source code: only admins can
+--                     read or edit this table, and an activated, enabled
+--                     machine receives the active rows from check_device().
+--                     This file adds no rows: add them in the Admin Panel's
+--                     Portal Sites tab.
+-- device_activations  one row per activated machine: the license key it used
+--                     and a hash of the random token it was given. Removing
+--                     the machine's fingerprint or its license key removes
+--                     the activation too.
+-- activate_device()   called by the setup page. Checks that the machine is on
+--                     the allowlist and enabled and that the key is active,
+--                     then issues a new token (only its hash is stored).
+-- check_device()      called by the extension every 5 minutes. Confirms the
+--                     token, that the machine is still enabled and that the
+--                     key is still active, and returns the portal sites.
 -- ============================================================================
 
-create or replace function public.allowlist_size()
-returns integer
+-- The old "how many fingerprints exist" helper is no longer needed.
+drop function if exists public.allowlist_size();
+
+create table if not exists public.portal_sites (
+  key        text primary key check (key ~ '^[a-z0-9][a-z0-9-]{0,19}$'),
+  label      text not null check (char_length(btrim(label)) between 1 and 40),
+  origin     text not null unique check (origin ~ '^https://[a-z0-9-]+(\.[a-z0-9-]+)+$'),
+  sort_order integer not null default 0,
+  active     boolean not null default true,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.portal_sites enable row level security;
+
+revoke all on public.portal_sites from anon, authenticated;
+grant select, insert, update, delete on public.portal_sites to authenticated;
+
+drop policy if exists "Admins can read portal sites" on public.portal_sites;
+create policy "Admins can read portal sites"
+  on public.portal_sites for select
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can add portal sites" on public.portal_sites;
+create policy "Admins can add portal sites"
+  on public.portal_sites for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit portal sites" on public.portal_sites;
+create policy "Admins can edit portal sites"
+  on public.portal_sites for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can remove portal sites" on public.portal_sites;
+create policy "Admins can remove portal sites"
+  on public.portal_sites for delete
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop trigger if exists portal_sites_touch on public.portal_sites;
+create trigger portal_sites_touch
+  before update on public.portal_sites
+  for each row execute function public.note_templates_touch();
+
+create table if not exists public.device_activations (
+  fingerprint  text primary key
+               references public.allowed_fingerprints (fingerprint) on delete cascade,
+  key_hash     text not null
+               references public.license_keys (key_hash) on update cascade on delete cascade,
+  token_hash   text not null check (token_hash ~ '^[0-9a-f]{64}$'),
+  activated_at timestamptz not null default now(),
+  last_seen    timestamptz
+);
+
+alter table public.device_activations enable row level security;
+
+revoke all on public.device_activations from anon, authenticated;
+grant select on public.device_activations to authenticated;
+
+drop policy if exists "Admins can read activations" on public.device_activations;
+create policy "Admins can read activations"
+  on public.device_activations for select
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+-- Activate this machine with a license key (both as lowercase SHA-256 hex).
+-- Answers {ok, reason} where reason is one of:
+--   invalid  a value is not a SHA-256 hex string
+--   machine  the fingerprint is not on the allowlist, or is disabled
+--   license  the key is unknown or inactive
+-- or {ok: true, token, sites, report_header} on success. The token is shown
+-- only here.
+create or replace function public.activate_device(p_fingerprint text, p_key_hash text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_fp    text := lower(coalesce(p_fingerprint, ''));
+  v_key   text := lower(coalesce(p_key_hash, ''));
+  v_token text;
+begin
+  if v_fp !~ '^[0-9a-f]{64}$' or v_key !~ '^[0-9a-f]{64}$' then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
+  if not exists (select 1 from public.allowed_fingerprints f
+                 where f.fingerprint = v_fp and f.enabled) then
+    return jsonb_build_object('ok', false, 'reason', 'machine');
+  end if;
+  if not exists (select 1 from public.license_keys k
+                 where k.key_hash = v_key and k.active) then
+    return jsonb_build_object('ok', false, 'reason', 'license');
+  end if;
+
+  -- 64 hex characters from two random UUIDs (244 random bits).
+  v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+
+  insert into public.device_activations (fingerprint, key_hash, token_hash, activated_at, last_seen)
+  values (v_fp, v_key, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), now(), now())
+  on conflict (fingerprint) do update
+    set key_hash = excluded.key_hash,
+        token_hash = excluded.token_hash,
+        activated_at = excluded.activated_at,
+        last_seen = excluded.last_seen;
+
+  return jsonb_build_object(
+    'ok', true,
+    'token', v_token,
+    'sites', coalesce((
+      select jsonb_agg(jsonb_build_object('key', s.key, 'label', s.label, 'origin', s.origin)
+                       order by s.sort_order, s.key)
+      from public.portal_sites s where s.active), '[]'::jsonb),
+    'report_header', coalesce((
+      select st.value from public.app_settings st where st.key = 'report_header'), ''));
+end;
+$$;
+
+-- Check this machine's activation. Answers {ok, reason} where reason is one of:
+--   invalid        a value is not well-formed
+--   not_activated  no activation for this machine (or it was removed)
+--   token          the token does not match (the machine was activated again
+--                  elsewhere, or the activation was reset)
+--   machine        the machine has been disabled
+--   license        the license key it used has been deactivated
+-- or {ok: true, sites, report_header} when everything is in order.
+create or replace function public.check_device(p_fingerprint text, p_token text)
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_fp    text := lower(coalesce(p_fingerprint, ''));
+  v_token text := lower(coalesce(p_token, ''));
+  v_row   record;
+begin
+  if v_fp !~ '^[0-9a-f]{64}$' or v_token !~ '^[0-9a-f]{64}$' then
+    return jsonb_build_object('ok', false, 'reason', 'invalid');
+  end if;
+
+  select a.token_hash, a.last_seen, f.enabled as fp_enabled, k.active as key_active
+    into v_row
+    from public.device_activations a
+    join public.allowed_fingerprints f on f.fingerprint = a.fingerprint
+    join public.license_keys k on k.key_hash = a.key_hash
+   where a.fingerprint = v_fp;
+
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'not_activated');
+  end if;
+  if v_row.token_hash <> encode(sha256(convert_to(v_token, 'UTF8')), 'hex') then
+    return jsonb_build_object('ok', false, 'reason', 'token');
+  end if;
+  if not v_row.fp_enabled then
+    return jsonb_build_object('ok', false, 'reason', 'machine');
+  end if;
+  if not v_row.key_active then
+    return jsonb_build_object('ok', false, 'reason', 'license');
+  end if;
+
+  if v_row.last_seen is null or v_row.last_seen < now() - interval '10 minutes' then
+    update public.device_activations set last_seen = now() where fingerprint = v_fp;
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'sites', coalesce((
+      select jsonb_agg(jsonb_build_object('key', s.key, 'label', s.label, 'origin', s.origin)
+                       order by s.sort_order, s.key)
+      from public.portal_sites s where s.active), '[]'::jsonb),
+    'report_header', coalesce((
+      select st.value from public.app_settings st where st.key = 'report_header'), ''));
+end;
+$$;
+
+revoke all on function public.activate_device(text, text) from public, anon, authenticated;
+revoke all on function public.check_device(text, text) from public, anon, authenticated;
+grant execute on function public.activate_device(text, text) to anon, authenticated;
+grant execute on function public.check_device(text, text) to anon, authenticated;
+
+-- ============================================================================
+-- Portal Extension: settings admins change from the Admin Panel.
+--
+-- app_settings      key / value pairs. Only admins can read or change them.
+-- Keys used:
+--   support_email   the email the setup page shows ("please email ..."), read
+--                   through support_contact(), which anyone may call (the
+--                   setup page runs before activation).
+--   report_header   the first lines of the popup's Daily Task Report email,
+--                   sent to activated machines with check_device().
+-- Neither is written in the source code.
+-- ============================================================================
+
+create table if not exists public.app_settings (
+  key        text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
+  value      text not null default '' check (char_length(value) <= 500),
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+alter table public.app_settings enable row level security;
+
+revoke all on public.app_settings from anon, authenticated;
+grant select, insert, update on public.app_settings to authenticated;
+
+drop policy if exists "Admins can read settings" on public.app_settings;
+create policy "Admins can read settings"
+  on public.app_settings for select
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can add settings" on public.app_settings;
+create policy "Admins can add settings"
+  on public.app_settings for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit settings" on public.app_settings;
+create policy "Admins can edit settings"
+  on public.app_settings for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop trigger if exists app_settings_touch on public.app_settings;
+create trigger app_settings_touch
+  before update on public.app_settings
+  for each row execute function public.note_templates_touch();
+
+create or replace function public.support_contact()
+returns text
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select count(*)::integer from public.allowed_fingerprints;
+  select coalesce((select s.value from public.app_settings s where s.key = 'support_email'), '');
 $$;
 
-revoke all on function public.allowlist_size() from public;
-grant execute on function public.allowlist_size() to anon, authenticated;
+revoke all on function public.support_contact() from public, anon, authenticated;
+grant execute on function public.support_contact() to anon, authenticated;

@@ -18,7 +18,7 @@ function handleAutoRefresh() {
 
 // ============================================================
 // FONT STYLE
-// Applies the saved font family to the FoD admin pages.
+// Applies the saved font family to the portal pages.
 //
 // One <style> element does the work, so text that the portal loads
 // later (lists, modals, grids) and text inside <span>s gets the font
@@ -38,7 +38,7 @@ const FONT_ICON_EXCLUDES = [
   ".glyphicon", ".k-icon", ".k-svg-icon", '[class*="k-i-"]',
   ".material-icons", ".material-symbols-outlined",
   '[class*="icon"]',
-  '[id^="__fod"]', '[id^="__fod"] *',
+  '[id^="__pe"]', '[id^="__pe"] *',
 ].join(", ");
 
 function fontStackKey(stack) {
@@ -90,7 +90,7 @@ function applyFont(stack) {
 }
 
 function changeFont() {
-  if (!/^https:\/\/admin\..*\.fortify\.com/.test(window.location.href)) return;
+  if (!/^https:\/\/[^/]+/.test(window.location.href)) return;
   chrome.storage.local.get(["fonstylepage"], (data) => {
     try {
       applyFont(data.fonstylepage);
@@ -118,7 +118,7 @@ if (chrome.storage?.onChanged) {
 
 // Writes a value into a form field the way a real keystroke would, so that
 // framework-bound login forms (React / Vue / Knockout / Angular, which the
-// Fortify portals use) actually register it. Assigning `.value` on its own
+// portal uses) actually register it. Assigning `.value` on its own
 // does not fire the input/change events those frameworks listen for, so the
 // page's model still thought the fields were empty and the submit did
 // nothing even though the boxes looked filled.
@@ -170,20 +170,14 @@ function submitLoginForm(loginBtn, passField) {
 }
 
 async function autoLogin() {
-  const originMap = {
-    "admin.ams.fortify.com": ["amsemail", "amspass"],
-    "admin.emea.fortify.com": ["emeaemail", "emeapass"],
-    "admin.sgp.fortify.com": ["sgpemail", "sgppass"],
-    "admin.apac.fortify.com": ["apacemail", "apacpass"],
-    "admin.eu.fortify.com": ["euemail", "eupass"],
-  };
-
-  const hostname = window.location.hostname;
-  const credentials = originMap[hostname];
+  // The popup stores one login per site key (amsemail / amspass, ...).
+  await PortalSites.ready;
+  const site = PortalSites.current();
+  const credentials = site ? [`${site.key}email`, `${site.key}pass`] : null;
 
   if (
     !credentials ||
-    !/^https:\/\/admin\..*\.fortify\.com\/Login/.test(window.location.href)
+    !/^https:\/\/[^/]+\/Login/.test(window.location.href)
   )
     return;
 
@@ -233,7 +227,7 @@ function stickCheckbox() {
   const currentUrl = window.location.href;
 
   // Define the URL pattern to match
-  const urlPattern = /^https:\/\/admin\..*\.fortify\.com/;
+  const urlPattern = /^https:\/\/[^/]+/;
 
   // Check if the current URL matches the pattern
   if (urlPattern.test(currentUrl)) {
@@ -259,7 +253,7 @@ function scannameCheckbox() {
       const currentUrl = window.location.href;
 
       const urlPattern =
-        /^https:\/\/admin.*\.fortify\.com\/(Dynamic|DastAutomated)\/(Overview|Issues|EventLog|Task|Files|Notes|Tickets|Settings|DynamicScanJobLogs|Alerts).*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/(Overview|Issues|EventLog|Task|Files|Notes|Tickets|Settings|DynamicScanJobLogs|Alerts).*/;
 
       if (urlPattern.test(currentUrl)) {
         // ============================
@@ -348,7 +342,7 @@ function autoCheckbox() {
     if (data.autoCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Tasks.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Tasks.*/;
       if (urlPattern.test(currentUrl)) {
         // Get all elements with class names "value" and "caption"
         function setupButton(className, buttonId, clickHandler) {
@@ -410,7 +404,7 @@ function reviewCheckbox() {
     if (data.reviewCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/Dynamic\/(Overview|Tasks|Issues|Files|EventLog|Notes|Tickets|Settings|DynamicScanJobLogs|Alerts).*/;
+        /^https:\/\/[^/]+\/Dynamic\/(Overview|Tasks|Issues|Files|EventLog|Notes|Tickets|Settings|DynamicScanJobLogs|Alerts).*/;
 
       if (urlPattern.test(currentUrl)) {
         const matchtask = "Review";
@@ -419,7 +413,7 @@ function reviewCheckbox() {
         if (element) {
           // Ensure currentUrl is being used correctly
           if (
-            /^https:\/\/admin\..*\.fortify\.com\/Dynamic\/Tasks\/.*/.test(
+            /^https:\/\/[^/]+\/Dynamic\/Tasks\/.*/.test(
               currentUrl,
             )
           ) {
@@ -454,7 +448,7 @@ function darkCheckbox() {
   chrome.storage.local.get("darkCheckboxEnabled", (data) => {
     if (
       data.darkCheckboxEnabled &&
-      /^https:\/\/admin\..*\.fortify\.com/.test(window.location.href)
+      /^https:\/\/[^/]+/.test(window.location.href)
     ) {
       document.documentElement.setAttribute("color-scheme", "light dark");
     }
@@ -473,7 +467,7 @@ function scanningwindow() {
 
     const currentUrl = window.location.href;
     const urlPattern =
-      /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Overview.*/;
+      /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Overview.*/;
     if (!urlPattern.test(currentUrl)) return;
 
     const days = [
@@ -696,12 +690,8 @@ function autoTaskLog() {
 
     const todayKey = new Date().toISOString().split("T")[0];
 
-    const portal = (() => {
-      const match = window.location.hostname.match(
-        /admin\.(.*?)\.fortify\.com/,
-      );
-      return match ? match[1].toUpperCase() : "UNKNOWN";
-    })();
+    const site = PortalSites.current();
+    const portal = site ? site.key.toUpperCase() : "UNKNOWN";
 
     const taskTiles = document.querySelectorAll(".task-tile");
     const tasks = [];
@@ -762,10 +752,11 @@ function autoTaskLog() {
     });
   };
 
+  // The site list (for the portal name) is read from storage first.
   if (document.readyState === "complete") {
-    run();
+    PortalSites.ready.then(run);
   } else {
-    window.addEventListener("load", run);
+    window.addEventListener("load", () => PortalSites.ready.then(run));
   }
 }
 
@@ -891,7 +882,7 @@ async function runIfLicensed() {
     return;
   }
 
-  const banner = document.getElementById("__fod-locked__");
+  const banner = document.getElementById("__pe-locked__");
   if (banner) banner.remove();
 
   updatePage();
@@ -911,8 +902,7 @@ if (chrome.storage?.onChanged) {
     if (
       changes.licenseActivated ||
       changes.activatedFingerprint ||
-      changes.licenseToken ||
-      changes.allowedFingerprints
+      changes.licenseCheck
     ) {
       runIfLicensed();
     }

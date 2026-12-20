@@ -2,8 +2,8 @@
 // Background Service Worker
 // ============================================================================
 
-// ✅ Load shared fingerprints
-importScripts("fingerprints.js", "task-types.js", "code-groups.js", "license-keys.js", "supabase-config.js");
+// ✅ Shared data and settings
+importScripts("portal-sites.js", "task-types.js", "code-groups.js", "supabase-config.js");
 
 // ============================================================================
 // STABLE DEVICE ID
@@ -262,92 +262,239 @@ function applyUpdate() {
 }
 
 // ============================================================================
-// FINGERPRINT ALLOWLIST SYNC
-// The allowlist lives in Supabase (table allowed_fingerprints, see
-// supabase/setup.sql). Admins change it from the Admin Panel; every
-// extension downloads it on start-up and every 5 minutes, and keeps the last
-// good copy in chrome.storage.local (allowedFingerprints, with
-// fpListSource = "server"), so it keeps working offline. Until the first
-// successful download, the bundled list in fingerprints.js is used.
+// LICENSE CHECK AND PORTAL SITES
+// Activation is decided by the server (Supabase functions activate_device and
+// check_device, see supabase/setup.sql); nothing secret is in this code.
 //
-// Only ENABLED fingerprints are downloaded (admins can switch a machine off
-// in the Admin Panel without deleting it).
+//   activateDevice()  the setup page sends the SHA-256 of the typed license
+//                     key; the server checks this machine's fingerprint and
+//                     the key and returns a token plus the portal sites.
+//   checkLicense()    on start-up and every 5 minutes: the server confirms the
+//                     token, that the machine is still enabled and the key
+//                     still active, and returns the current portal sites.
 //
-// An empty answer is ignored rather than stored: a misconfigured database
-// returns [] for "not allowed to read", and storing that would lock everyone
-// out. The one exception: when the database confirms (allowlist_size) that it
-// does hold fingerprints, an empty answer means every one is disabled, and is
-// stored.
+// The answer is kept in chrome.storage.local:
+//   licenseCheck  { ok, reason, fingerprint, at }  read by LicenseGuard (auth.js)
+//   portalSites   [{ key, label, origin }]          read by PortalSites
+//   reportHeader  text an admin set for the popup's Daily Task Report
+// When the server cannot be reached the last answer is kept, so the
+// extension keeps working offline.
+//
+// The portal sites are not in manifest.json either. The user allows them
+// once (the setup page or the popup asks; chrome.permissions), and
+// refreshPortalScripts() then registers the content scripts for exactly the
+// allowed sites.
+//
+// Installations activated before this change have a license key hash but no
+// token: checkLicense() activates them on the server once, with no action
+// from the user.
 // ============================================================================
 
-const FINGERPRINT_SYNC_ALARM = "fingerprintSync";
-let _fingerprintSyncInFlight = null;
+const LICENSE_CHECK_ALARM = "licenseCheck";
+const PORTAL_SCRIPT_ID = "pe-portal";
+const PORTAL_SCRIPT_FILES = [
+  "js/portal-sites.js",
+  "js/task-types.js",
+  "js/code-groups.js",
+  "js/auth.js",
+  "js/font-catalog.js",
+  "js/content.js",
+  "js/asset/history.js",
+  "js/asset/issues.js",
+  "js/default-settings.js",
+  "js/asset/overview.js",
+  "js/asset/queue.js",
+  "js/asset/tasks.js",
+  "js/note-templates.js",
+  "js/asset/agent.js",
+];
 
-function syncFingerprintsFromServer() {
-  if (_fingerprintSyncInFlight) return _fingerprintSyncInFlight;
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
-  _fingerprintSyncInFlight = (async () => {
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/allowed_fingerprints?select=fingerprint&enabled=eq.true`,
-      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
-    );
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+// Same value as getMachineFingerprint() in auth.js / setup.js.
+async function currentFingerprint() {
+  return sha256Hex(await getOrCreateDeviceId());
+}
 
-    const rows = await response.json();
-    const list = Array.isArray(rows)
-      ? rows.map((r) => r?.fingerprint).filter((fp) => /^[0-9a-f]{64}$/.test(fp || ""))
-      : [];
-    if (list.length === 0 && !(await allowlistHasDisabledRows())) {
-      throw new Error("The server returned an empty list; keeping the current one.");
+async function callLicenseRpc(name, body) {
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${name}`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const data = await response.json();
+  if (!data || typeof data.ok !== "boolean") throw new Error("Unexpected answer from the server");
+  return data;
+}
+
+// Sites this browser has allowed (a subset of the stored list).
+async function allowedPortalSites() {
+  const { portalSites } = await chrome.storage.local.get("portalSites");
+  const sites = PortalSites.normalize(portalSites);
+  const allowed = [];
+  for (const site of sites) {
+    try {
+      if (await chrome.permissions.contains({ origins: [PortalSites.matchPattern(site.origin)] })) {
+        allowed.push(site);
+      }
+    } catch {
+      /* malformed origin: skip */
+    }
+  }
+  return allowed;
+}
+
+let _portalScriptsQueue = Promise.resolve();
+
+// Register the content scripts for every allowed portal site (or remove them
+// when there are none). Calls run one after another.
+function refreshPortalScripts() {
+  _portalScriptsQueue = _portalScriptsQueue
+    .catch(() => {})
+    .then(async () => {
+      const sites = await allowedPortalSites();
+      const matches = sites.map((s) => PortalSites.matchPattern(s.origin));
+      const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [PORTAL_SCRIPT_ID] });
+
+      if (!matches.length) {
+        if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: [PORTAL_SCRIPT_ID] });
+        return [];
+      }
+
+      const script = {
+        id: PORTAL_SCRIPT_ID,
+        matches,
+        js: PORTAL_SCRIPT_FILES,
+        runAt: "document_idle",
+        persistAcrossSessions: true,
+      };
+      if (existing.length) await chrome.scripting.updateContentScripts([script]);
+      else await chrome.scripting.registerContentScripts([script]);
+      return matches;
+    });
+  return _portalScriptsQueue;
+}
+
+async function storePortalSites(sites) {
+  const list = PortalSites.normalize(sites);
+  const { portalSites } = await chrome.storage.local.get("portalSites");
+  if (JSON.stringify(portalSites || []) !== JSON.stringify(list)) {
+    await chrome.storage.local.set({ portalSites: list });
+  }
+  await refreshPortalScripts();
+  return list;
+}
+
+// Texts an admin sets in the Admin Panel (Settings), sent with the answer.
+async function storeServerSettings(answer) {
+  const reportHeader = typeof answer.report_header === "string" ? answer.report_header.slice(0, 500) : "";
+  await chrome.storage.local.set({ reportHeader });
+}
+
+async function recordLicenseCheck(ok, reason, fingerprint) {
+  const licenseCheck = { ok, reason: reason || null, fingerprint, at: Date.now() };
+  await chrome.storage.local.set({ licenseCheck });
+  return licenseCheck;
+}
+
+// Called by the setup page with the SHA-256 of the license key.
+async function activateDevice(licenseHash) {
+  const fingerprint = await currentFingerprint();
+  const answer = await callLicenseRpc("activate_device", {
+    p_fingerprint: fingerprint,
+    p_key_hash: String(licenseHash || "").toLowerCase(),
+  });
+  if (!answer.ok) {
+    return { ok: false, reason: answer.reason, fingerprint };
+  }
+
+  await chrome.storage.local.set({
+    licenseActivated: true,
+    activatedFingerprint: fingerprint,
+    licenseHash: String(licenseHash).toLowerCase(),
+    deviceToken: answer.token,
+    activationDate: new Date().toISOString(),
+  });
+  // Left over from before activation moved to the server.
+  await chrome.storage.local.remove([
+    "licenseToken", "allowedFingerprints", "fpListVersion", "fpListSource", "fpListSyncedAt",
+    "licenseKeyHashes", "licenseKeysSource", "licenseKeysSyncedAt",
+  ]);
+  await recordLicenseCheck(true, null, fingerprint);
+  await storeServerSettings(answer);
+  const sites = await storePortalSites(answer.sites);
+  return { ok: true, fingerprint, sites };
+}
+
+let _licenseCheckInFlight = null;
+
+// Ask the server whether this machine may use the extension. Always resolves
+// with the stored licenseCheck (the previous one when the server is
+// unreachable).
+function checkLicense() {
+  if (_licenseCheckInFlight) return _licenseCheckInFlight;
+
+  _licenseCheckInFlight = (async () => {
+    const data = await chrome.storage.local.get([
+      "licenseActivated", "activatedFingerprint", "licenseHash", "deviceToken", "licenseCheck",
+    ]);
+    const fingerprint = await currentFingerprint();
+
+    if (!data.licenseActivated || !data.licenseHash || data.activatedFingerprint !== fingerprint) {
+      return recordLicenseCheck(false, "not_activated", fingerprint);
     }
 
-    await chrome.storage.local.set({
-      allowedFingerprints: list,
-      fpListSource: "server",
-      fpListSyncedAt: Date.now(),
-    });
-    return list;
+    try {
+      let answer = data.deviceToken
+        ? await callLicenseRpc("check_device", { p_fingerprint: fingerprint, p_token: data.deviceToken })
+        : { ok: false, reason: "not_activated" };
+
+      // Activated before activation moved to the server (no token yet), or the
+      // server has no activation for this machine: activate with the stored key.
+      if (!answer.ok && answer.reason === "not_activated") {
+        const activated = await activateDevice(data.licenseHash);
+        if (activated.ok) return (await chrome.storage.local.get("licenseCheck")).licenseCheck;
+        answer = activated;
+      }
+
+      if (!answer.ok) return recordLicenseCheck(false, answer.reason || "refused", fingerprint);
+
+      await storeServerSettings(answer);
+      await storePortalSites(answer.sites);
+      return recordLicenseCheck(true, null, fingerprint);
+    } catch (err) {
+      console.warn("License check failed; keeping the last result:", err.message);
+      return data.licenseCheck || { ok: false, reason: "offline", fingerprint, at: 0 };
+    }
   })().finally(() => {
-    _fingerprintSyncInFlight = null;
+    _licenseCheckInFlight = null;
   });
 
-  return _fingerprintSyncInFlight;
-}
-
-// True when the allowlist table holds rows even though none came back enabled,
-// i.e. an admin disabled every machine. False when unsure (old database
-// without the function, network error), so the current list is kept.
-async function allowlistHasDisabledRows() {
-  try {
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/allowlist_size`, {
-      method: "POST",
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
-      body: "{}",
-      cache: "no-store",
-    });
-    if (!response.ok) return false;
-    const size = await response.json();
-    return Number.isInteger(size) && size > 0;
-  } catch {
-    return false;
-  }
-}
-
-function syncFingerprintsQuietly() {
-  syncFingerprintsFromServer().catch((err) =>
-    console.warn("Fingerprint list sync failed:", err.message),
-  );
+  return _licenseCheckInFlight;
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === FINGERPRINT_SYNC_ALARM) syncFingerprintsQuietly();
+  if (alarm.name === LICENSE_CHECK_ALARM) checkLicense();
 });
 
-chrome.alarms.get(FINGERPRINT_SYNC_ALARM, (existing) => {
-  if (!existing) chrome.alarms.create(FINGERPRINT_SYNC_ALARM, { periodInMinutes: 5 });
+chrome.alarms.get(LICENSE_CHECK_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(LICENSE_CHECK_ALARM, { periodInMinutes: 5 });
 });
 
-syncFingerprintsQuietly();
+chrome.permissions.onAdded.addListener(() => {
+  refreshPortalScripts().catch((err) => console.warn("Could not register the portal scripts:", err.message));
+});
+chrome.permissions.onRemoved.addListener(() => {
+  refreshPortalScripts().catch((err) => console.warn("Could not register the portal scripts:", err.message));
+});
+
+refreshPortalScripts().catch((err) => console.warn("Could not register the portal scripts:", err.message));
+checkLicense();
 
 // ============================================================================
 // TASK TYPES SYNC
@@ -644,69 +791,6 @@ chrome.alarms.get(DEFAULT_SETTINGS_SYNC_ALARM, (existing) => {
 
 syncDefaultSettingsQuietly();
 
-// ============================================================================
-// LICENSE KEYS SYNC
-// The license-key allowlist lives in Supabase (table license_keys, see
-// supabase/setup.sql). Superadmins manage it from the Admin Panel; every
-// extension downloads the active key HASHES on start-up and every 5 minutes
-// and keeps the last good copy in chrome.storage.local (licenseKeyHashes), so
-// the setup page can validate activation against the live list. Until the
-// first successful download, the bundled list in license-keys.js is used.
-// Only hashes are ever stored or sent. An empty answer is ignored.
-// ============================================================================
-
-const LICENSE_KEYS_SYNC_ALARM = "licenseKeysSync";
-let _licenseKeysSyncInFlight = null;
-
-function syncLicenseKeysFromServer() {
-  if (_licenseKeysSyncInFlight) return _licenseKeysSyncInFlight;
-
-  _licenseKeysSyncInFlight = (async () => {
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/license_keys?select=key_hash&active=eq.true`,
-      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
-    );
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-
-    const rows = await response.json();
-    const list = Array.isArray(rows)
-      ? rows
-          .map((r) => (r && typeof r.key_hash === "string" ? r.key_hash.toLowerCase() : ""))
-          .filter((h) => /^[0-9a-f]{64}$/.test(h))
-      : [];
-    if (list.length === 0) {
-      throw new Error("The server returned an empty license-key list; keeping the current one.");
-    }
-
-    await chrome.storage.local.set({
-      licenseKeyHashes: list,
-      licenseKeysSource: "server",
-      licenseKeysSyncedAt: Date.now(),
-    });
-    return list;
-  })().finally(() => {
-    _licenseKeysSyncInFlight = null;
-  });
-
-  return _licenseKeysSyncInFlight;
-}
-
-function syncLicenseKeysQuietly() {
-  syncLicenseKeysFromServer().catch((err) =>
-    console.warn("License-key list sync failed:", err.message),
-  );
-}
-
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === LICENSE_KEYS_SYNC_ALARM) syncLicenseKeysQuietly();
-});
-
-chrome.alarms.get(LICENSE_KEYS_SYNC_ALARM, (existing) => {
-  if (!existing) chrome.alarms.create(LICENSE_KEYS_SYNC_ALARM, { periodInMinutes: 5 });
-});
-
-syncLicenseKeysQuietly();
-
 // Auto-open setup page on fresh install
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") {
@@ -728,22 +812,44 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     chrome.tabs.create({ url: chrome.runtime.getURL("html/admin.html") });
   }
   
-  // ✅ Return fingerprints from shared file
-  if (msg.action === "getDefaultFingerprints") {
-    sendResponse({ fingerprints: DEFAULT_ALLOWED_FINGERPRINTS });
-    return true;
-  }
-
   // ✅ Stable per-installation device ID — see comment above getOrCreateDeviceId()
   if (msg.action === "getDeviceId") {
     getOrCreateDeviceId().then((deviceId) => sendResponse({ deviceId }));
     return true;
   }
 
-  // ✅ Download the allowlist now (setup page, Admin Panel after a change)
-  if (msg.action === "syncFingerprints") {
-    syncFingerprintsFromServer()
-      .then((list) => sendResponse({ ok: true, count: list.length }))
+  // ✅ Activate this machine (setup page) — see LICENSE CHECK above
+  if (msg.action === "activateDevice") {
+    activateDevice(msg.licenseHash)
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ ok: false, reason: "offline", error: err.message }));
+    return true;
+  }
+
+  // ✅ Ask the server now (setup page, popup, Admin Panel after a change)
+  if (msg.action === "checkLicense") {
+    checkLicense().then((check) => sendResponse({ check }));
+    return true;
+  }
+
+  // ✅ Support email for the setup page (set by an admin; "" when none)
+  if (msg.action === "getSupportContact") {
+    fetch(`${SUPABASE_URL}/rest/v1/rpc/support_contact`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+    })
+      .then((r) => (r.ok ? r.json() : ""))
+      .then((email) => sendResponse({ email: typeof email === "string" ? email : "" }))
+      .catch(() => sendResponse({ email: "" }));
+    return true;
+  }
+
+  // ✅ After the user allowed (or removed) portal access
+  if (msg.action === "refreshPortalScripts") {
+    refreshPortalScripts()
+      .then((matches) => sendResponse({ ok: true, count: matches.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
@@ -781,12 +887,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   // ✅ Download the license-key list now (Admin Panel after a change).
-  if (msg.action === "syncLicenseKeys") {
-    syncLicenseKeysFromServer()
-      .then((list) => sendResponse({ ok: true, count: list.length }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
 
   // ✅ Update check — see UPDATE CHECK above
   if (msg.action === "checkForUpdates") {
@@ -943,21 +1043,20 @@ async function ensureOffscreen() {
 // Tracks the latest Task Queue count per portal region.
 // ============================================================
 
-let regionNumbers = {
-  ams: "0",
-  eu: "0",
-  emea: "0",
-  apac: "0",
-  sgp: "0",
-};
+// Keyed by portal site key (see portal-sites.js). Only the sites this
+// browser has allowed are fetched, and only while the license is valid.
+let regionNumbers = {};
+let regionUrls = {};
 
-const regionUrls = {
-  ams: "https://admin.ams.fortify.com/Task/Queue",
-  eu: "https://admin.eu.fortify.com/Task/Queue",
-  emea: "https://admin.emea.fortify.com/Task/Queue",
-  apac: "https://admin.apac.fortify.com/Task/Queue",
-  sgp: "https://admin.sgp.fortify.com/Task/Queue",
-};
+async function refreshRegionUrls() {
+  const { licenseCheck } = await chrome.storage.local.get("licenseCheck");
+  const sites = licenseCheck && licenseCheck.ok ? await allowedPortalSites() : [];
+  regionUrls = Object.fromEntries(sites.map((s) => [s.key, `${s.origin}/Task/Queue`]));
+  Object.keys(regionNumbers).forEach((key) => {
+    if (!(key in regionUrls)) delete regionNumbers[key];
+  });
+  return regionUrls;
+}
 
 // ============================================================
 // SAFE MESSAGING WRAPPER
@@ -1091,6 +1190,7 @@ function fetchAllRegions() {
   if (_fetchAllInFlight) return _fetchAllInFlight;
 
   _fetchAllInFlight = (async () => {
+    await refreshRegionUrls();
     for (const region of Object.keys(regionUrls)) {
       await fetchRegionNumber(region);
     }

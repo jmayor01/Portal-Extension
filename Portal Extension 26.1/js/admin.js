@@ -184,8 +184,10 @@ async function getAdminRole(userId) {
   return Array.isArray(rows) && rows.length ? (rows[0].role || "admin") : null;
 }
 
+// Fingerprints and license keys are checked on the server (check_device);
+// asking this browser's extension to check now shows a change here at once.
 function syncFingerprintsDevice() {
-  chrome.runtime.sendMessage({ action: "syncFingerprints" }, () => void chrome.runtime.lastError);
+  chrome.runtime.sendMessage({ action: "checkLicense" }, () => void chrome.runtime.lastError);
 }
 function syncTaskTypesDevice() {
   chrome.runtime.sendMessage({ action: "syncTaskTypes" }, () => void chrome.runtime.lastError);
@@ -200,7 +202,7 @@ function syncDefaultSettingsDevice() {
   chrome.runtime.sendMessage({ action: "syncDefaultSettings" }, () => void chrome.runtime.lastError);
 }
 function syncLicenseKeysDevice() {
-  chrome.runtime.sendMessage({ action: "syncLicenseKeys" }, () => void chrome.runtime.lastError);
+  chrome.runtime.sendMessage({ action: "checkLicense" }, () => void chrome.runtime.lastError);
 }
 
 // SHA-256 hex of a string. Used to hash a license key before storing it, so the
@@ -361,6 +363,7 @@ document.addEventListener("DOMContentLoaded", () => {
     licensesLoaded = false;
     notesLoaded = false;
     defaultsLoaded = false;
+    sitesLoaded = false;
   }
 
 
@@ -492,6 +495,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (name === "licenses" && !licensesLoaded) loadLicenses();
       if (name === "notes" && !notesLoaded) loadNoteTemplates();
       if (name === "defaults" && !defaultsLoaded) loadDefaultSettings();
+      if (name === "sites" && !sitesLoaded) loadSites();
     });
   });
 
@@ -1200,7 +1204,7 @@ document.addEventListener("DOMContentLoaded", () => {
     username: "Juan Dela Cruz", shift: "Night", location: "\\\\fileserver\\scans\\12345",
     currentDate: new Date().toLocaleDateString("en-US"),
     stat: "Running", vmname: "Scan Id (123456) - Example App - Release 1",
-    vm: "APJ-WI-VM07", policy: "Standard", SLA: "1d 4h 12m", duration: "06:42:10",
+    vm: "SCAN-VM07", policy: "Standard", SLA: "1d 4h 12m", duration: "06:42:10",
     scanid: "3f2a9c1e-7b44-4c0e-9a51-2d8e6f1b0c3a",
     restrictToDirectory: "Y", allowFormSubmissions: "Y", generateunique: "N", loginmacro: "Y",
     crawlc: "Crawl: Complete", auditc: "Audit: 64%", smartc: "Smart Audit: Pending",
@@ -1550,6 +1554,250 @@ document.addEventListener("DOMContentLoaded", () => {
     input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); dsAddBtn.click(); } }),
   );
   dsRefreshBtn.addEventListener("click", () => { editingDs = null; loadDefaultSettings(); });
+
+  // ==========================================================================
+  // PORTAL SITES AND SETTINGS
+  // The portal addresses (table portal_sites) and the texts kept on the
+  // server (table app_settings), so none of them is in the source code.
+  // Activated machines receive the active sites from check_device().
+  // ==========================================================================
+  const siteKey = document.getElementById("site-key");
+  const siteLabel = document.getElementById("site-label");
+  const siteOrigin = document.getElementById("site-origin");
+  const siteAddBtn = document.getElementById("site-add-btn");
+  const siteListBody = document.getElementById("sites-list");
+  const siteListCount = document.getElementById("site-list-count");
+  const siteRefreshBtn = document.getElementById("site-refresh-btn");
+  const showSiteAction = makeActionMsg(document.getElementById("site-action-msg"));
+  const setSupportEmail = document.getElementById("set-support-email");
+  const setReportHeader = document.getElementById("set-report-header");
+  const setSaveBtn = document.getElementById("set-save-btn");
+  const showSetAction = makeActionMsg(document.getElementById("set-action-msg"));
+
+  const SITE_KEY_RE = /^[a-z0-9][a-z0-9-]{0,19}$/;
+  const SITE_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+$/;
+  const SETTINGS_MISSING = "The portal_sites / app_settings tables are not in the database yet. Run the latest supabase/setup.sql in the Supabase SQL Editor, then click Refresh.";
+
+  let sitesLoaded = false;
+  let siteCache = [];
+  let editingSite = null;
+
+  // "https://Portal.Example.com/some/page" -> "https://portal.example.com"
+  function normalizeOrigin(value) {
+    let text = String(value || "").trim();
+    if (!text) return "";
+    if (!/^[a-z]+:\/\//i.test(text)) text = `https://${text}`;
+    try {
+      const url = new URL(text);
+      if (url.protocol !== "https:" || url.port) return "";
+      return `https://${url.hostname.toLowerCase()}`;
+    } catch {
+      return "";
+    }
+  }
+
+  async function loadSites() {
+    emptyRow(siteListBody, "Loading\u2026", 6);
+    let rows;
+    try {
+      rows = await api("portal_sites?select=key,label,origin,sort_order,active&order=sort_order.asc,key.asc");
+    } catch (err) {
+      emptyRow(siteListBody, "Could not load portal sites.", 6);
+      if (err.status === 404) showSiteAction(SETTINGS_MISSING, "warn", true);
+      else handleApiError(err, "Could not load portal sites", showSiteAction);
+      return;
+    }
+    sitesLoaded = true;
+    siteCache = Array.isArray(rows) ? rows : [];
+    renderSites();
+    loadSettings();
+  }
+
+  function renderSites() {
+    const on = siteCache.filter((r) => r.active !== false).length;
+    siteListCount.textContent = `${siteCache.length} site${siteCache.length === 1 ? "" : "s"} \u00b7 ${on} active`;
+    if (!siteCache.length) { emptyRow(siteListBody, "No portal sites yet. The extension does nothing until you add one.", 6); return; }
+    siteListBody.textContent = "";
+    siteCache.forEach((row, index) => siteListBody.appendChild(editingSite === row.key ? siteEditRow(row, index) : siteViewRow(row, index)));
+  }
+
+  function siteViewRow(row, index) {
+    const tr = document.createElement("tr");
+    tr.classList.toggle("is-off", row.active === false);
+    cell(tr, String(index + 1), "num");
+    cell(tr, row.key);
+    cell(tr, row.label || "");
+    cell(tr, row.origin || "", "site-origin");
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    active.title = "Send this site to activated machines";
+    active.addEventListener("change", () => updateSite(row.key, { active: active.checked }, active.checked ? "Site turned on." : "Site turned off."));
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const up = document.createElement("button"); up.className = "btn-link"; up.textContent = "\u2191"; up.title = "Move up";
+    up.disabled = index === 0;
+    up.addEventListener("click", () => moveSite(index, -1));
+    const down = document.createElement("button"); down.className = "btn-link"; down.textContent = "\u2193"; down.title = "Move down";
+    down.disabled = index === siteCache.length - 1;
+    down.addEventListener("click", () => moveSite(index, 1));
+    const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+    edit.addEventListener("click", () => { editingSite = row.key; renderSites(); });
+    const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+    del.addEventListener("click", () => removeSite(row.key, row.label));
+    [up, down, edit, del].forEach((b) => actions.appendChild(b));
+    tr.appendChild(actions);
+    return tr;
+  }
+
+  function siteEditRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    cell(tr, row.key);
+    const label = document.createElement("input"); label.type = "text"; label.className = "inline-input"; label.value = row.label || ""; label.maxLength = 40;
+    cell(tr, label);
+    const origin = document.createElement("input"); origin.type = "url"; origin.className = "inline-input"; origin.value = row.origin || ""; origin.maxLength = 200;
+    cell(tr, origin);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+    const doSave = () => {
+      const name = label.value.trim();
+      const address = normalizeOrigin(origin.value);
+      if (!name) { showSiteAction("The tab name cannot be empty.", "error"); return; }
+      if (!address || !SITE_ORIGIN_RE.test(address)) { showSiteAction("Enter the address as https://host.example.com (no port).", "error"); return; }
+      editingSite = null;
+      updateSite(row.key, { label: name, origin: address, active: active.checked }, "Site updated.");
+    };
+    save.addEventListener("click", doSave);
+    [label, origin].forEach((el) => el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); doSave(); }
+      if (e.key === "Escape") { editingSite = null; renderSites(); }
+    }));
+    const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { editingSite = null; renderSites(); });
+    actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+    setTimeout(() => label.focus(), 0);
+    return tr;
+  }
+
+  function siteErrorMessage(err, fallback) {
+    if (err.code === "23505") showSiteAction("A site with that key or address already exists.", "warn");
+    else if (err.code === "42501") showSiteAction("The database refused the change: this account is not an admin.", "error", true);
+    else if (err.code === "23514") showSiteAction("The database rejected a value (key: lowercase letters, digits and -, up to 20; name up to 40; address https://host).", "error", true);
+    else if (err.status === 404) showSiteAction(SETTINGS_MISSING, "error", true);
+    else handleApiError(err, fallback, showSiteAction);
+  }
+
+  // Ask this browser's extension to check with the server now, so the
+  // change shows up here at once (other users within about 5 minutes).
+  function recheckDevice() {
+    chrome.runtime.sendMessage({ action: "checkLicense" }, () => void chrome.runtime.lastError);
+  }
+
+  async function updateSite(key, patch, okMsg, reload = true) {
+    try {
+      const saved = await api(`portal_sites?key=eq.${encodeURIComponent(key)}`, { method: "PATCH", body: patch, prefer: "return=representation" });
+      if (!Array.isArray(saved) || !saved.length) showSiteAction("Nothing was changed: it was removed, or this account is not an admin.", "error", true);
+      else if (okMsg) { showSiteAction(`${okMsg} Users update within about 5 minutes.`, "success"); recheckDevice(); }
+    } catch (err) {
+      siteErrorMessage(err, "Could not update the site");
+    }
+    if (reload) await loadSites();
+  }
+
+  async function moveSite(index, delta) {
+    const other = index + delta;
+    if (other < 0 || other >= siteCache.length) return;
+    const order = siteCache.map((r) => r.key);
+    [order[index], order[other]] = [order[other], order[index]];
+    for (let i = 0; i < order.length; i++) {
+      const row = siteCache.find((r) => r.key === order[i]);
+      if (row && row.sort_order !== i + 1) await updateSite(row.key, { sort_order: i + 1 }, null, false);
+    }
+    showSiteAction("Order saved. Users update within about 5 minutes.", "success");
+    recheckDevice();
+    await loadSites();
+  }
+
+  async function removeSite(key, label) {
+    if (!confirm(`Remove this portal site?\n\n${label || key}\n\nThe extension stops working there for everyone. (To pause it, untick Active instead.)`)) return;
+    try {
+      const deleted = await api(`portal_sites?key=eq.${encodeURIComponent(key)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showSiteAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
+      else { showSiteAction("Site removed. Users update within about 5 minutes.", "success"); recheckDevice(); }
+      await loadSites();
+    } catch (err) {
+      siteErrorMessage(err, "Could not remove the site");
+    }
+  }
+
+  siteAddBtn.addEventListener("click", async () => {
+    const key = siteKey.value.trim().toLowerCase();
+    const label = siteLabel.value.trim() || key.toUpperCase();
+    const origin = normalizeOrigin(siteOrigin.value);
+    if (!SITE_KEY_RE.test(key)) { showSiteAction("Enter a key: lowercase letters, digits and -, up to 20 (e.g. ams).", "error"); return; }
+    if (!origin || !SITE_ORIGIN_RE.test(origin)) { showSiteAction("Enter the address as https://host.example.com (no port).", "error"); return; }
+    if (siteCache.some((r) => r.key === key)) { showSiteAction("A site with that key already exists. Edit it instead.", "warn"); return; }
+    if (siteCache.some((r) => r.origin === origin)) { showSiteAction("That address is already in the list.", "warn"); return; }
+    const sortOrder = siteCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
+    siteAddBtn.disabled = true;
+    try {
+      await api("portal_sites", { method: "POST", body: { key, label, origin, sort_order: sortOrder }, prefer: "return=minimal" });
+      siteKey.value = ""; siteLabel.value = ""; siteOrigin.value = "";
+      showSiteAction(`Added \u201c${label}\u201d (${origin}). Users update within about 5 minutes and are asked to allow it once.`, "success");
+      recheckDevice();
+      await loadSites();
+    } catch (err) {
+      siteErrorMessage(err, "Could not add the site");
+    } finally {
+      siteAddBtn.disabled = false;
+    }
+  });
+
+  [siteKey, siteLabel, siteOrigin].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); siteAddBtn.click(); } }),
+  );
+  siteRefreshBtn.addEventListener("click", () => { editingSite = null; loadSites(); });
+
+  async function loadSettings() {
+    try {
+      const rows = await api("app_settings?select=key,value");
+      const map = Object.fromEntries((Array.isArray(rows) ? rows : []).map((r) => [r.key, r.value || ""]));
+      setSupportEmail.value = map.support_email || "";
+      setReportHeader.value = map.report_header || "";
+    } catch (err) {
+      if (err.status === 404) showSetAction(SETTINGS_MISSING, "warn", true);
+      else handleApiError(err, "Could not load settings", showSetAction);
+    }
+  }
+
+  setSaveBtn.addEventListener("click", async () => {
+    const email = setSupportEmail.value.trim();
+    if (email && !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email)) {
+      showSetAction("Enter a valid email address, or leave it empty.", "error");
+      return;
+    }
+    const header = setReportHeader.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
+    setSaveBtn.disabled = true;
+    try {
+      await api("app_settings?on_conflict=key", {
+        method: "POST",
+        body: [{ key: "support_email", value: email }, { key: "report_header", value: header }],
+        prefer: "resolution=merge-duplicates,return=minimal",
+      });
+      setReportHeader.value = header;
+      showSetAction("Settings saved. Users update within about 5 minutes.", "success");
+      recheckDevice();
+    } catch (err) {
+      if (err.code === "42501") showSetAction("The database refused the change: this account is not an admin.", "error", true);
+      else if (err.status === 404) showSetAction(SETTINGS_MISSING, "error", true);
+      else handleApiError(err, "Could not save the settings", showSetAction);
+    } finally {
+      setSaveBtn.disabled = false;
+    }
+  });
 
   // ==========================================================================
   // ADMINS

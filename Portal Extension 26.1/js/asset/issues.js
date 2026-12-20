@@ -26,7 +26,7 @@ function oosCheckbox() {
   chrome.storage.local.get(["oosCheckboxEnabled"], (data) => {
     if (!data.oosCheckboxEnabled) return;
     const urlPattern =
-      /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues.*/;
+      /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues.*/;
     if (!urlPattern.test(window.location.href)) return;
     if (document.getElementById(OOS_PANEL_ID)) return;
     startOosChecker().catch((err) =>
@@ -422,7 +422,7 @@ function vulnhighlight() {
     if (data.highlightvulnCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues.*/;
 
       if (urlPattern.test(currentUrl)) {
         // Delay function execution by 3 seconds
@@ -555,7 +555,7 @@ function duplicateCheckbox() {
     if (data.duplicateCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues.*/;
 
       if (urlPattern.test(currentUrl)) {
         // Delay function execution by 3 seconds (3000 milliseconds)
@@ -611,7 +611,7 @@ function scrollbar() {
     if (data.scrollbarvEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues.*/;
 
       if (urlPattern.test(currentUrl)) {
         const myDiv = document.querySelector('[data-role="list-panel"]');
@@ -659,7 +659,7 @@ function stickCheckbox2() {
     if (data.stickCheckbox2Enabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues(\/.*|\?.*)?/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues(\/.*|\?.*)?/;
 
       if (urlPattern.test(currentUrl)) {
         // Retry logic in case content is loaded late
@@ -709,7 +709,7 @@ function issuevalidCheckbox() {
     if (data.issuevalidCheckboxEnabled) {
       const currentUrl = window.location.href;
       const urlPattern =
-        /^https:\/\/admin\..*\.fortify\.com\/(Dynamic|DastAutomated)\/Issues.*/;
+        /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Issues.*/;
       if (urlPattern.test(currentUrl)) {
         // Delay function execution by 3 seconds (3000 milliseconds)
         setTimeout(() => {

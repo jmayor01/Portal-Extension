@@ -1,42 +1,11 @@
 // ============================================================================
-// auth.js - SHARED LICENSE & FINGERPRINT VALIDATION
+// auth.js - SHARED LICENSE CHECK (content scripts and popup)
 // ============================================================================
-// Uses the list from fingerprints.js (loaded before this in manifest)
-
-const SECRET_SALT = "FOD-EXT-2024-jmayor-SECRET-v2";
-
-// ✅ Re-export for admin panel (fingerprints.js is global)
-if (typeof window !== "undefined") {
-  window.DEFAULT_ALLOWED_FINGERPRINTS = DEFAULT_ALLOWED_FINGERPRINTS;
-}
-
-// Helper to get allowed fingerprints dynamically from local storage
-async function getAllowedFingerprints() {
-  return new Promise((resolve) => {
-    chrome.storage.local.get(["allowedFingerprints", "fpListVersion", "fpListSource"], (data) => {
-      
-      // A list downloaded from Supabase (background.js) wins over the
-      // bundled copy in fingerprints.js, which is only the offline fallback.
-      const fromServer = data.fpListSource === "server" && Array.isArray(data.allowedFingerprints);
-      const needsSync = !fromServer && (
-                       !data.allowedFingerprints || 
-                       !data.fpListVersion || 
-                       data.fpListVersion !== FINGERPRINT_LIST_VERSION);
-      
-      if (needsSync) {
-        console.log(`🔄 [Auth] Auto-syncing fingerprints (v${FINGERPRINT_LIST_VERSION})`);
-        chrome.storage.local.set({ 
-          allowedFingerprints: DEFAULT_ALLOWED_FINGERPRINTS,
-          fpListVersion: FINGERPRINT_LIST_VERSION
-        }, () => {
-          resolve(DEFAULT_ALLOWED_FINGERPRINTS);
-        });
-      } else {
-        resolve(data.allowedFingerprints);
-      }
-    });
-  });
-}
+// The server decides whether this machine may use the extension (Supabase
+// functions activate_device / check_device). background.js asks it on
+// start-up and every 5 minutes and stores the answer in
+// chrome.storage.local.licenseCheck = { ok, reason, fingerprint, at }.
+// This file only reads that answer; there is no secret in it.
 
 async function hashString(str) {
   const encoder = new TextEncoder();
@@ -70,6 +39,22 @@ async function getMachineFingerprint() {
   return await hashString(deviceId);
 }
 
+// Ask the background to check with the server now. Gives up after 10s
+// (offline) and answers null.
+function requestLicenseCheck() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 10000);
+    chrome.runtime.sendMessage({ action: "checkLicense" }, (response) => {
+      clearTimeout(timer);
+      if (chrome.runtime.lastError) {
+        resolve(null);
+        return;
+      }
+      resolve(response?.check || null);
+    });
+  });
+}
+
 let _cachedLicense = null;
 
 const LicenseGuard = {
@@ -79,12 +64,12 @@ const LicenseGuard = {
     try {
       const data = await new Promise((resolve) => {
         chrome.storage.local.get(
-          ["licenseActivated", "activatedFingerprint", "licenseHash", "licenseToken"],
+          ["licenseActivated", "activatedFingerprint", "licenseCheck"],
           resolve
         );
       });
 
-      if (!data.licenseActivated || !data.activatedFingerprint || !data.licenseToken) {
+      if (!data.licenseActivated || !data.activatedFingerprint) {
         _cachedLicense = false;
         return false;
       }
@@ -95,20 +80,15 @@ const LicenseGuard = {
         return false;
       }
 
-      const allowedFingerprints = await getAllowedFingerprints();
-      if (!allowedFingerprints.includes(currentFp)) {
-        _cachedLicense = false;
-        return false;
+      // No answer for this machine yet (e.g. just updated from a version that
+      // checked locally): ask the server now instead of locking the page.
+      let check = data.licenseCheck;
+      if (!check || check.fingerprint !== currentFp) {
+        check = await requestLicenseCheck();
       }
 
-      const expected = await hashString(`${currentFp}|${data.licenseHash}|${SECRET_SALT}`);
-      if (expected !== data.licenseToken) {
-        _cachedLicense = false;
-        return false;
-      }
-
-      _cachedLicense = true;
-      return true;
+      _cachedLicense = !!(check && check.ok && check.fingerprint === currentFp);
+      return _cachedLicense;
     } catch (error) {
       _cachedLicense = false;
       return false;
@@ -118,9 +98,9 @@ const LicenseGuard = {
   clearCache() { _cachedLicense = null; },
 
   showLockedBanner() {
-    if (document.getElementById("__fod-locked__")) return;
+    if (document.getElementById("__pe-locked__")) return;
     const div = document.createElement("div");
-    div.id = "__fod-locked__";
+    div.id = "__pe-locked__";
     div.style.cssText = `
       position: fixed; top: 0; left: 0; right: 0; z-index: 999999;
       background: linear-gradient(135deg, #c0392b 0%, #8e44ad 100%);
@@ -130,7 +110,7 @@ const LicenseGuard = {
     `;
     div.innerHTML = `
       🔒 Extension Locked - Machine Not Authorized
-      <button id="__fod-activate__" style="
+      <button id="__pe-activate__" style="
         margin-left: 15px; padding: 6px 16px; cursor: pointer;
         border-radius: 5px; border: 2px solid white;
         background: rgba(255,255,255,0.2); color: white;
@@ -138,7 +118,7 @@ const LicenseGuard = {
       ">Activate License</button>
     `;
     document.body.prepend(div);
-    document.getElementById("__fod-activate__").onclick = () => {
+    document.getElementById("__pe-activate__").onclick = () => {
       chrome.runtime.sendMessage({ action: "openSetup" });
     };
   }
@@ -146,8 +126,7 @@ const LicenseGuard = {
 
 if (chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes) => {
-    if (changes.licenseActivated || changes.activatedFingerprint || 
-        changes.licenseToken || changes.allowedFingerprints) {
+    if (changes.licenseActivated || changes.activatedFingerprint || changes.licenseCheck) {
       LicenseGuard.clearCache();
     }
   });

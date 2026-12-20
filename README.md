@@ -24,15 +24,15 @@ The list of authorized machines is stored in Supabase so admins can change it fr
 
 Admins sign in to the **Admin Panel** with a Supabase email/password account.
 The panel is organised into tabs — **Fingerprints**, **Task Types & Colors**,
-**Vuln Groups**, **Note Templates**, **Licenses** and **Admins** — with a **Remember me** box that
+**Vuln Groups**, **Note Templates**, **Default Settings**, **Licenses** and **Admins** — with a **Remember me** box that
 keeps the session on the device between visits.
 
 There are two roles:
 
 - **Superadmin** can do everything: manage fingerprints, task types, vuln
-  groups and note templates, add/edit/delete **license keys**, and create or remove both admins
+  groups, note templates and default settings, add/edit/delete **license keys**, and create or remove both admins
   and other superadmins (and promote/demote roles).
-- **Admin** can manage fingerprints, task types, vuln groups and note templates and create more
+- **Admin** can manage fingerprints, task types, vuln groups, note templates and default settings and create more
   **admin** accounts, but cannot create superadmins, cannot see superadmin
   users in the Admins tab, and can only **view** the license keys.
 
@@ -109,3 +109,19 @@ Handover, Monitor Completion and QA1) lives in Supabase (table `note_templates`)
   "default"). Keep it in step with the seed rows in `supabase/setup.sql`.
 - Existing projects: re-run `supabase/setup.sql` once to create the table; the
   seed reproduces the notes exactly as before.
+
+## Default scan settings (Scan Overview "Highlight all not default settings")
+
+The settings this feature checks on a Dynamic / DAST Automated Overview page
+live in Supabase (table `default_settings`): the setting name exactly as the
+page shows it, and its default value (empty = the field should be blank). A
+setting whose value differs turns bold red, with the default in its tooltip.
+
+- **Admins and superadmins** add, edit, turn off (**Checked**) or remove
+  settings from the **Admin Panel** (Default Settings tab). Changes reach every
+  user within about 5 minutes and apply to open Overview pages without a reload.
+- Offline / before the first sync, the bundled list in
+  `Portal Extension 26.1/js/default-settings.js` is used. Keep it in step with
+  the seed rows in `supabase/setup.sql`.
+- Existing projects: re-run `supabase/setup.sql` once to create the table; the
+  seed holds the same 19 settings the extension checked before.

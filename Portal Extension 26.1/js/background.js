@@ -553,6 +553,74 @@ chrome.alarms.get(NOTE_TEMPLATES_SYNC_ALARM, (existing) => {
 syncNoteTemplatesQuietly();
 
 // ============================================================================
+// DEFAULT SCAN SETTINGS SYNC
+// The settings "Highlight all not default settings" checks live in Supabase
+// (table default_settings, see supabase/setup.sql). Admins and superadmins
+// edit them from the Admin Panel; every extension downloads the whole list
+// (inactive rows included, so turning every rule off is honoured) on start-up
+// and every 5 minutes into chrome.storage.local (defaultSettingsList). Until
+// the first download, the bundled list in default-settings.js is used. An
+// empty table is ignored rather than stored.
+// ============================================================================
+
+const DEFAULT_SETTINGS_SYNC_ALARM = "defaultSettingsSync";
+let _defaultSettingsSyncInFlight = null;
+
+function syncDefaultSettingsFromServer() {
+  if (_defaultSettingsSyncInFlight) return _defaultSettingsSyncInFlight;
+
+  _defaultSettingsSyncInFlight = (async () => {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/default_settings?select=key,label,expected,sort_order,active&order=sort_order.asc`,
+      { headers: { apikey: SUPABASE_PUBLISHABLE_KEY }, cache: "no-store" },
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const rows = await response.json();
+    const list = Array.isArray(rows)
+      ? rows
+          .filter((r) => r && typeof r.key === "string" && typeof r.label === "string" && r.label.trim())
+          .map((r) => ({
+            key: r.key,
+            label: r.label,
+            expected: r.expected == null ? "" : String(r.expected),
+            sort_order: Number.isInteger(r.sort_order) ? r.sort_order : 0,
+            active: r.active !== false,
+          }))
+      : [];
+    if (list.length === 0) {
+      throw new Error("The server returned no default settings; keeping the current list.");
+    }
+
+    await chrome.storage.local.set({
+      defaultSettingsList: list,
+      defaultSettingsSyncedAt: Date.now(),
+    });
+    return list;
+  })().finally(() => {
+    _defaultSettingsSyncInFlight = null;
+  });
+
+  return _defaultSettingsSyncInFlight;
+}
+
+function syncDefaultSettingsQuietly() {
+  syncDefaultSettingsFromServer().catch((err) =>
+    console.warn("Default settings sync failed:", err.message),
+  );
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === DEFAULT_SETTINGS_SYNC_ALARM) syncDefaultSettingsQuietly();
+});
+
+chrome.alarms.get(DEFAULT_SETTINGS_SYNC_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(DEFAULT_SETTINGS_SYNC_ALARM, { periodInMinutes: 5 });
+});
+
+syncDefaultSettingsQuietly();
+
+// ============================================================================
 // LICENSE KEYS SYNC
 // The license-key allowlist lives in Supabase (table license_keys, see
 // supabase/setup.sql). Superadmins manage it from the Admin Panel; every
@@ -667,6 +735,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // ✅ Download the code-group catalogue now (Admin Panel after a change).
   if (msg.action === "syncCodeGroups") {
     syncCodeGroupsFromServer()
+      .then((list) => sendResponse({ ok: true, count: list.length }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Download the default scan settings now (Admin Panel after a change).
+  if (msg.action === "syncDefaultSettings") {
+    syncDefaultSettingsFromServer()
       .then((list) => sendResponse({ ok: true, count: list.length }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;

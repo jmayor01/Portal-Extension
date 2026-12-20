@@ -67,6 +67,7 @@
             <button class="tab" data-tab="tasktypes" role="tab" type="button">Task Types</button>
             <button class="tab" data-tab="codegroups" role="tab" type="button">Vuln Groups</button>
             <button class="tab" data-tab="notes" role="tab" type="button">Note Templates</button>
+            <button class="tab" data-tab="defaults" role="tab" type="button">Default Settings</button>
             <button class="tab" data-tab="licenses" role="tab" type="button">Licenses</button>
             <button class="tab" data-tab="admins" role="tab" type="button">Admins</button>
         </nav>
@@ -202,6 +203,34 @@
                 </div>
             </section>
 
+            <!-- Default scan settings (Scan Overview "Highlight all not default settings") -->
+            <section id="panel-defaults" class="panel">
+                <div class="card">
+                    <div class="card-head">
+                        <h2>Default Scan Settings</h2>
+                        <p class="muted">Settings the Scan Overview plugin&rsquo;s &ldquo;Highlight all not default settings&rdquo; checks. On a Dynamic Overview page, a setting whose value differs from its default turns bold red. Type the setting name exactly as the page shows it. Leave the default empty if the field should be blank. Turn off <em>Checked</em> to skip a setting without deleting it. Users get changes within about 5 minutes.</p>
+                    </div>
+                    <div class="add-grid ds-add">
+                        <input type="text" id="ds-label" placeholder="Setting name (e.g. User Agent)" maxlength="120">
+                        <input type="text" id="ds-expected" placeholder="Default value (leave empty for blank)" maxlength="500">
+                        <button id="ds-add-btn" class="btn btn-primary">Add</button>
+                    </div>
+                    <p id="ds-action-msg" class="action-msg"></p>
+                    <div class="toolbar">
+                        <span id="ds-list-count" class="count"></span>
+                        <button id="ds-refresh-btn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+                    </div>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr><th>#</th><th>Setting</th><th>Default value</th><th>Checked</th><th class="actions-col">Actions</th></tr>
+                            </thead>
+                            <tbody id="defaults-list"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
             <!-- License keys (superadmin manages; admin views) -->
             <section id="panel-licenses" class="panel">
                 <div class="card">
@@ -235,7 +264,7 @@
                 <div class="card">
                     <div class="card-head">
                         <h2>Admin Accounts</h2>
-                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types, vuln groups and note templates and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
+                        <p class="muted">People who can sign in to this panel. Superadmins can do everything, including managing license keys and other superadmins; admins manage fingerprints, task types, vuln groups, note templates and default settings and can view licenses. Creating an account uses your Supabase project's email sign-up; if it requires email confirmation, the new user must confirm before signing in.</p>
                     </div>
                     <div class="add-grid admins-add">
                         <input type="email" id="admin-new-email" placeholder="New admin email" autocomplete="off">

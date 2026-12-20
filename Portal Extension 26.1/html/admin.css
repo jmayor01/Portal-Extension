@@ -326,3 +326,9 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
   .nt-list { flex-direction: row; overflow-x: auto; }
   .nt-item { min-width: 160px; }
 }
+
+/* ---------------- Default scan settings ---------------- */
+.ds-add input[type="text"] { flex: 1 1 240px; }
+.ds-empty { color: var(--ink-soft); font-style: italic; }
+.ds-value { font-family: var(--mono); font-size: 12.5px; }
+tr.is-off td:not(.switch-cell):not(.actions) { opacity: .5; }

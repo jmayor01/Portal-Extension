@@ -689,3 +689,91 @@ Info - {info}
 BP - {bestpractice}
 FP - 0$note$, 4)
 on conflict (key) do nothing;
+
+
+-- ============================================================================
+-- Portal Extension: default scan settings (added so admins can edit what the
+-- Scan Overview "Highlight all not default settings" feature checks).
+--
+-- default_settings  one row per setting on a Dynamic / DAST Automated Overview
+--                   page. label is the setting name exactly as the page shows
+--                   it; expected is its default value ('' = should be empty).
+--                   A setting whose value differs is shown in bold red.
+--                   Anyone with the publishable key can READ it; admins AND
+--                   superadmins can ADD / EDIT / REMOVE rows.
+-- ============================================================================
+
+create table if not exists public.default_settings (
+  key        text primary key check (key ~ '^[a-z0-9_]{1,40}$'),
+  label      text not null check (char_length(btrim(label)) between 1 and 120),
+  expected   text not null default '' check (char_length(expected) <= 500),
+  sort_order integer not null default 0,
+  active     boolean not null default true,
+  updated_at timestamptz not null default now(),
+  updated_by uuid default auth.uid() references auth.users (id) on delete set null
+);
+
+-- One rule per setting name (case-insensitive).
+create unique index if not exists default_settings_label_key
+  on public.default_settings (lower(btrim(label)));
+
+alter table public.default_settings enable row level security;
+
+revoke all on public.default_settings from anon, authenticated;
+grant select on public.default_settings to anon, authenticated;
+grant insert, update, delete on public.default_settings to authenticated;
+
+drop policy if exists "Anyone can read default settings" on public.default_settings;
+create policy "Anyone can read default settings"
+  on public.default_settings for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Admins can add default settings" on public.default_settings;
+create policy "Admins can add default settings"
+  on public.default_settings for insert
+  to authenticated
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can edit default settings" on public.default_settings;
+create policy "Admins can edit default settings"
+  on public.default_settings for update
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())))
+  with check (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+drop policy if exists "Admins can remove default settings" on public.default_settings;
+create policy "Admins can remove default settings"
+  on public.default_settings for delete
+  to authenticated
+  using (exists (select 1 from public.admins a where a.user_id = (select auth.uid())));
+
+-- Stamp every edit with its time and author (reuses the note_templates helper).
+drop trigger if exists default_settings_touch on public.default_settings;
+create trigger default_settings_touch
+  before update on public.default_settings
+  for each row execute function public.note_templates_touch();
+
+-- Seed the settings the extension checked before they became editable.
+-- Re-running leaves existing rows untouched.
+insert into public.default_settings (key, label, expected, sort_order) values
+  ('environment_facing', 'Environment Facing', 'External', 1),
+  ('restrict_to_directory_and_subdirectories', 'Restrict to directory and subdirectories', 'No', 2),
+  ('allow_form_submissions_during_crawl', 'Allow form submissions during crawl', 'Yes', 3),
+  ('exclude_urls_which_contain', 'Exclude URLs which contain', '(not specified)', 4),
+  ('include_urls', 'Include URLs', '(not specified)', 5),
+  ('use_fortify_on_demand_connect', 'Use Fortify on Demand Connect', 'No', 6),
+  ('proxy_ip_address', 'Proxy IP Address', '', 7),
+  ('proxy_account', 'Proxy Account', '', 8),
+  ('password', 'Password', '', 9),
+  ('connection_timestamp', 'Connection Timestamp', '', 10),
+  ('generate_unique_authentication', 'Generate unique authentication', 'No', 11),
+  ('additional_authentication_instructions', 'Additional Authentication Instructions', '(not required)', 12),
+  ('concurrent_request_threads', 'Concurrent Request Threads', 'Standard', 13),
+  ('generate_waf_virtual_patch', 'Generate WAF Virtual Patch', 'No', 14),
+  ('pre_assessment_call', 'Pre-Assessment Call', 'No', 15),
+  ('additional_notes', 'Additional Notes', '(none)', 16),
+  ('apis_manifest_path', 'APIs Manifest Path', '', 17),
+  ('additional_instructions', 'Additional Instructions', '(no details)', 18),
+  ('user_agent', 'User Agent', 'Desktop browser', 19)
+on conflict do nothing;

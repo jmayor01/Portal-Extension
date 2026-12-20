@@ -48,6 +48,7 @@
         "js/content.js",
         "js/asset/history.js",
         "js/asset/issues.js",
+        "js/default-settings.js",
         "js/asset/overview.js",
         "js/asset/queue.js",
         "js/asset/tasks.js",

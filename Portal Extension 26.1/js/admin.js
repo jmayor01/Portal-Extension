@@ -196,6 +196,9 @@ function syncCodeGroupsDevice() {
 function syncNoteTemplatesDevice() {
   chrome.runtime.sendMessage({ action: "syncNoteTemplates" }, () => void chrome.runtime.lastError);
 }
+function syncDefaultSettingsDevice() {
+  chrome.runtime.sendMessage({ action: "syncDefaultSettings" }, () => void chrome.runtime.lastError);
+}
 function syncLicenseKeysDevice() {
   chrome.runtime.sendMessage({ action: "syncLicenseKeys" }, () => void chrome.runtime.lastError);
 }
@@ -357,6 +360,7 @@ document.addEventListener("DOMContentLoaded", () => {
     adminsLoaded = false;   // these load lazily when their tab is opened
     licensesLoaded = false;
     notesLoaded = false;
+    defaultsLoaded = false;
   }
 
 
@@ -487,6 +491,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (name === "admins" && !adminsLoaded) loadAdmins();
       if (name === "licenses" && !licensesLoaded) loadLicenses();
       if (name === "notes" && !notesLoaded) loadNoteTemplates();
+      if (name === "defaults" && !defaultsLoaded) loadDefaultSettings();
     });
   });
 
@@ -1191,6 +1196,167 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("beforeunload", (e) => {
     if (notesLoaded && ntAnyDirty()) { e.preventDefault(); e.returnValue = ""; }
   });
+
+  // ==========================================================================
+  // DEFAULT SCAN SETTINGS
+  // What "Highlight all not default settings" checks on a Dynamic Overview
+  // page (table default_settings). Admins and superadmins can add, edit,
+  // turn off and remove rows.
+  // ==========================================================================
+  const dsLabel = document.getElementById("ds-label");
+  const dsExpected = document.getElementById("ds-expected");
+  const dsAddBtn = document.getElementById("ds-add-btn");
+  const dsListBody = document.getElementById("defaults-list");
+  const dsListCount = document.getElementById("ds-list-count");
+  const dsRefreshBtn = document.getElementById("ds-refresh-btn");
+  const showDsAction = makeActionMsg(document.getElementById("ds-action-msg"));
+
+  let defaultsLoaded = false;
+  let dsCache = [];
+  let editingDs = null;
+
+  async function loadDefaultSettings() {
+    emptyRow(dsListBody, "Loading\u2026", 5);
+    let rows;
+    try {
+      rows = await api("default_settings?select=key,label,expected,sort_order,active&order=sort_order.asc");
+    } catch (err) {
+      emptyRow(dsListBody, "Could not load default settings.", 5);
+      if (err.status === 404) showDsAction("The default_settings table is not in the database yet. Run the latest supabase/setup.sql in the Supabase SQL Editor, then click Refresh. Until then everyone uses the built-in list.", "warn", true);
+      else handleApiError(err, "Could not load default settings", showDsAction);
+      return;
+    }
+    defaultsLoaded = true;
+    dsCache = Array.isArray(rows) ? rows : [];
+    renderDefaultSettings();
+  }
+
+  function renderDefaultSettings() {
+    const on = dsCache.filter((r) => r.active !== false).length;
+    dsListCount.textContent = `${dsCache.length} setting${dsCache.length === 1 ? "" : "s"} \u00b7 ${on} checked`;
+    if (!dsCache.length) { emptyRow(dsListBody, "No settings yet. Nothing will be highlighted.", 5); return; }
+    dsListBody.textContent = "";
+    dsCache.forEach((row, index) => dsListBody.appendChild(editingDs === row.key ? dsEditRow(row, index) : dsViewRow(row, index)));
+  }
+
+  function dsValueCell(tr, value) {
+    const td = document.createElement("td");
+    const span = document.createElement("span");
+    if (value) { span.className = "ds-value"; span.textContent = value; }
+    else { span.className = "ds-empty"; span.textContent = "(empty)"; }
+    td.appendChild(span);
+    tr.appendChild(td);
+  }
+
+  function dsViewRow(row, index) {
+    const tr = document.createElement("tr");
+    tr.classList.toggle("is-off", row.active === false);
+    cell(tr, String(index + 1), "num");
+    cell(tr, row.label || "");
+    dsValueCell(tr, row.expected || "");
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    active.title = "Check this setting on the Overview page";
+    active.addEventListener("change", () => updateDefaultSetting(row.key, { active: active.checked }, active.checked ? "Setting will be checked." : "Setting will be skipped."));
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const edit = document.createElement("button"); edit.className = "btn-link"; edit.textContent = "Edit";
+    edit.addEventListener("click", () => { editingDs = row.key; renderDefaultSettings(); });
+    const del = document.createElement("button"); del.className = "btn-link danger"; del.textContent = "Remove";
+    del.addEventListener("click", () => removeDefaultSetting(row.key, row.label));
+    actions.appendChild(edit); actions.appendChild(del); tr.appendChild(actions);
+    return tr;
+  }
+
+  function dsEditRow(row, index) {
+    const tr = document.createElement("tr");
+    cell(tr, String(index + 1), "num");
+    const label = document.createElement("input"); label.type = "text"; label.className = "inline-input"; label.value = row.label || ""; label.maxLength = 120;
+    cell(tr, label);
+    const expected = document.createElement("input"); expected.type = "text"; expected.className = "inline-input"; expected.value = row.expected || ""; expected.maxLength = 500;
+    expected.placeholder = "(empty)";
+    cell(tr, expected);
+    const sw = document.createElement("td"); sw.className = "switch-cell";
+    const active = document.createElement("input"); active.type = "checkbox"; active.checked = row.active !== false;
+    sw.appendChild(active); tr.appendChild(sw);
+    const actions = document.createElement("td"); actions.className = "actions";
+    const save = document.createElement("button"); save.className = "btn-link"; save.textContent = "Save";
+    const doSave = () => {
+      const name = label.value.trim();
+      if (!name) { showDsAction("The setting name cannot be empty.", "error"); return; }
+      editingDs = null;
+      updateDefaultSetting(row.key, { label: name, expected: expected.value.trim(), active: active.checked }, "Setting updated.");
+    };
+    save.addEventListener("click", doSave);
+    [label, expected].forEach((el) => el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); doSave(); }
+      if (e.key === "Escape") { editingDs = null; renderDefaultSettings(); }
+    }));
+    const cancel = document.createElement("button"); cancel.className = "btn-link"; cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => { editingDs = null; renderDefaultSettings(); });
+    actions.appendChild(save); actions.appendChild(cancel); tr.appendChild(actions);
+    setTimeout(() => label.focus(), 0);
+    return tr;
+  }
+
+  function dsErrorMessage(err, fallback) {
+    if (err.code === "23505") showDsAction("A setting with that name already exists.", "warn");
+    else if (err.code === "42501") showDsAction("The database refused the change: this account is not an admin.", "error", true);
+    else if (err.code === "23514") showDsAction("The database rejected a value (name 1\u2013120 characters, default up to 500).", "error", true);
+    else if (err.status === 404) showDsAction("The default_settings table is not in the database yet. Run the latest supabase/setup.sql first.", "error", true);
+    else handleApiError(err, fallback, showDsAction);
+  }
+
+  async function updateDefaultSetting(key, patch, okMsg) {
+    try {
+      const saved = await api(`default_settings?key=eq.${encodeURIComponent(key)}`, { method: "PATCH", body: patch, prefer: "return=representation" });
+      if (!Array.isArray(saved) || !saved.length) showDsAction("Nothing was changed: it was removed, or this account is not an admin.", "error", true);
+      else { showDsAction(`${okMsg || "Saved."} Users update within about 5 minutes.`, "success"); syncDefaultSettingsDevice(); }
+    } catch (err) {
+      dsErrorMessage(err, "Could not update the setting");
+    }
+    await loadDefaultSettings();
+  }
+
+  async function removeDefaultSetting(key, label) {
+    if (!confirm(`Remove this setting from the check?\n\n${label || key}\n\nIt will no longer be highlighted on Overview pages. (To skip it for now, untick Checked instead.)`)) return;
+    try {
+      const deleted = await api(`default_settings?key=eq.${encodeURIComponent(key)}`, { method: "DELETE", prefer: "return=representation" });
+      if (!Array.isArray(deleted) || deleted.length === 0) showDsAction("Nothing was removed: it was already gone, or this account is not an admin.", "error", true);
+      else { showDsAction("Setting removed. Users update within about 5 minutes.", "success"); syncDefaultSettingsDevice(); }
+      await loadDefaultSettings();
+    } catch (err) {
+      dsErrorMessage(err, "Could not remove the setting");
+    }
+  }
+
+  dsAddBtn.addEventListener("click", async () => {
+    const label = dsLabel.value.trim();
+    const expected = dsExpected.value.trim();
+    if (!label) { showDsAction("Please enter the setting name as the Overview page shows it.", "error"); return; }
+    if (dsCache.some((r) => (r.label || "").trim().toLowerCase() === label.toLowerCase())) {
+      showDsAction("A setting with that name already exists. Edit it instead.", "warn"); return;
+    }
+    const key = slugify(label, new Set(dsCache.map((x) => x.key)));
+    const sortOrder = dsCache.reduce((max, x) => Math.max(max, x.sort_order || 0), 0) + 1;
+    dsAddBtn.disabled = true;
+    try {
+      await api("default_settings", { method: "POST", body: { key, label, expected, sort_order: sortOrder }, prefer: "return=minimal" });
+      dsLabel.value = ""; dsExpected.value = "";
+      showDsAction(`Added \u201c${label}\u201d (default: ${expected || "empty"}). Users update within about 5 minutes.`, "success");
+      syncDefaultSettingsDevice();
+      await loadDefaultSettings();
+    } catch (err) {
+      dsErrorMessage(err, "Could not add the setting");
+    } finally {
+      dsAddBtn.disabled = false;
+    }
+  });
+
+  [dsLabel, dsExpected].forEach((input) =>
+    input.addEventListener("keypress", (e) => { if (e.key === "Enter") { e.preventDefault(); dsAddBtn.click(); } }),
+  );
+  dsRefreshBtn.addEventListener("click", () => { editingDs = null; loadDefaultSettings(); });
 
   // ==========================================================================
   // ADMINS

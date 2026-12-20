@@ -95,7 +95,7 @@ Username, Shift, Full Name, Email, and a scan-file save location — used by the
 |---|---|
 | **Scanning Window Conversion** | Builds a table converting the scan's configured blackout/availability schedule into both Manila time (UTC+8) and the scan's original timezone, day by day. |
 | **Display all notes on original format with proper spacing** | Fixes the "Additional Authentication Instructions" note field so multi-line text keeps its original line breaks instead of collapsing into one line. |
-| **Highlight all not default settings** | Compares a fixed set of scan settings (Environment Facing, Restrict to Directory, Allow Form Submissions, Proxy settings, etc.) against their expected default values and bolds/reddens any label whose value differs from the default — quick way to spot non-standard configuration. |
+| **Highlight all not default settings** | Compares a list of scan settings (Environment Facing, Restrict to Directory, Allow Form Submissions, Proxy settings, etc.) against their expected default values and bolds/reddens any label whose value differs from the default — quick way to spot non-standard configuration. The list of settings and their defaults is editable by admins and superadmins in the Admin Panel's **Default Settings** tab. |
 | **Copy Scan Name Button** | Adds a button to copy the full scan name (breadcrumb) to the clipboard, plus a button to copy the current page URL. |
 | **Copy Credential Button** | Makes the Username/Password (and Role, if shown) table cells click-to-copy, and adds a combined "copy both" column per row. |
 | **Dynamic Site URL Button** | Adds buttons next to "Dynamic Site URL" to copy the full requested URL, copy just the domain, and generate a ready-to-use allowed-host regex for that domain. |

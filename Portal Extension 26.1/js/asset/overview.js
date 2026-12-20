@@ -368,27 +368,34 @@ function defaultsetCheckbox() {
 
     if (!urlPattern.test(currentUrl)) return;
 
-    var rules = {
-      "Environment Facing": "External",
-      "Restrict to directory and subdirectories": "No",
-      "Allow form submissions during crawl": "Yes",
-      "Exclude URLs which contain": "(not specified)",
-      "Include URLs": "(not specified)",
-      "Use Fortify on Demand Connect": "No",
-      "Proxy IP Address": "",
-      "Proxy Account": "",
-      Password: "",
-      "Connection Timestamp": "",
-      "Generate unique authentication": "No",
-      "Additional Authentication Instructions": "(not required)",
-      "Concurrent Request Threads": "Standard",
-      "Generate WAF Virtual Patch": "No",
-      "Pre-Assessment Call": "No",
-      "Additional Notes": "(none)",
-      "APIs Manifest Path": "",
-      "Additional Instructions": "(no details)",
-      "User Agent": "Desktop browser",
-    };
+    // Setting name -> expected default value. The list is edited by admins in
+    // the Admin Panel (Default Settings tab) and synced by background.js into
+    // chrome.storage.local (defaultSettingsList); the bundled
+    // DEFAULT_SCAN_SETTINGS (js/default-settings.js) is the fallback.
+    var rules = {};
+
+    function buildRules(list) {
+      var next = {};
+      (Array.isArray(list) ? list : []).forEach(function (row) {
+        if (!row || row.active === false || typeof row.label !== "string") return;
+        var label = normalize(row.label);
+        if (label) next[label] = row.expected == null ? "" : String(row.expected);
+      });
+      return next;
+    }
+
+    function loadRules(done) {
+      chrome.storage.local.get(["defaultSettingsList"], function (stored) {
+        var list =
+          Array.isArray(stored.defaultSettingsList) && stored.defaultSettingsList.length
+            ? stored.defaultSettingsList
+            : typeof DEFAULT_SCAN_SETTINGS !== "undefined"
+              ? DEFAULT_SCAN_SETTINGS
+              : [];
+        rules = buildRules(list);
+        if (done) done();
+      });
+    }
 
     function normalize(text) {
       return String(text || "")
@@ -405,6 +412,13 @@ function defaultsetCheckbox() {
         var dtText = normalize(dt.textContent);
 
         if (!Object.prototype.hasOwnProperty.call(rules, dtText)) {
+          // No longer checked (removed or turned off by an admin): clear an
+          // earlier highlight.
+          if (dt.dataset.peDefaultCheck) {
+            dt.style.color = "";
+            dt.style.fontWeight = "";
+            delete dt.dataset.peDefaultCheck;
+          }
           continue;
         }
 
@@ -422,24 +436,26 @@ function defaultsetCheckbox() {
         // Reset
         dt.style.color = "";
         dt.style.fontWeight = "";
+        dt.dataset.peDefaultCheck = "1";
 
         // Highlight mismatch
         if (actualValue !== expectedValue) {
           dt.style.color = "red";
           dt.style.fontWeight = "bold";
+          dt.title = `Default: ${expectedValue || "(empty)"}`;
+        } else {
+          dt.removeAttribute("title");
         }
-
-        console.log(
-          `[Default Check] ${dtText}:`,
-          `"${actualValue}"`,
-          "expected:",
-          `"${expectedValue}"`,
-        );
       }
     }
 
-    // Initial check
-    checkSettings();
+    // Initial check, once the list is loaded
+    loadRules(checkSettings);
+
+    // An admin's change arrives within minutes: apply it without a reload.
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area === "local" && changes.defaultSettingsList) loadRules(checkSettings);
+    });
 
     // Re-check whenever Fortify modifies the page
     var observer = new MutationObserver(function () {

@@ -457,8 +457,8 @@ function darkCheckbox() {
 
 // ============================================================
 // SCANNING WINDOW CONVERSION
-// Builds a Manila-time / original-timezone availability table
-// from the scan's configured blackout schedule.
+// Shows the scan's schedule as a week timeline in Manila time
+// (or the scan's own time zone), with the current status.
 // ============================================================
 
 function scanningwindow() {
@@ -470,15 +470,13 @@ function scanningwindow() {
       /^https:\/\/[^/]+\/(Dynamic|DastAutomated)\/Overview.*/;
     if (!urlPattern.test(currentUrl)) return;
 
-    const days = [
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-      "Sunday",
-    ];
+    const container = document.querySelector(
+      "#tab-settings > div > div > div:nth-child(2) > div",
+    );
+    if (!container) {
+      console.error("Target container not found.");
+      return;
+    }
 
     const timezoneText =
       document.querySelector(
@@ -491,173 +489,575 @@ function scanningwindow() {
       return;
     }
 
-    const [, sign, hours, minutes = "0"] = utcOffsetMatch;
+    const [, sign, hours, minutes = "00"] = utcOffsetMatch;
     const sourceOffset =
-      (parseInt(hours) * 60 + parseInt(minutes)) * (sign === "+" ? 1 : -1);
-    const manilaOffset = 8 * 60;
-    const offsetDiff = manilaOffset - sourceOffset;
+      (parseInt(hours, 10) * 60 + parseInt(minutes, 10)) *
+      (sign === "+" ? 1 : -1);
+    const MANILA_OFFSET = 8 * 60;
+    const offsetDiff = MANILA_OFFSET - sourceOffset;
+    const sourceLabel = `UTC${sign === "+" ? "+" : "−"}${hours}:${minutes.padStart(2, "0")}`;
 
-    function to12Hr(mins) {
-      const h = Math.floor(mins / 60);
-      const m = mins % 60;
-      const ampm = h >= 12 ? "PM" : "AM";
-      const hour12 = h % 12 === 0 ? 12 : h % 12;
-      return `${hour12}:${m.toString().padStart(2, "0")} ${ampm}`;
-    }
+    const DAY = 1440;
+    const WEEK = 7 * DAY;
+    const DAYS = [
+      "Monday",
+      "Tuesday",
+      "Wednesday",
+      "Thursday",
+      "Friday",
+      "Saturday",
+      "Sunday",
+    ];
+    const SHORT = DAYS.map((d) => d.slice(0, 3));
+    const mod = (n, m) => ((n % m) + m) % m;
 
-    function convertRange(hourIndex, offset) {
-      const start = ((hourIndex - 1) * 60 + offset + 1440) % 1440;
-      const end = (start + 60) % 1440;
-      return `${to12Hr(start)} - ${to12Hr(end)}`;
-    }
-
-    function buildHourRanges(statusArray) {
-      const ranges = [];
-      let start = null;
+    // ---- Read the schedule (scan time zone) --------------------
+    // Checkbox [0] = all day; [1]..[24] = the hours 12 AM-1 AM ... 11 PM-12 AM.
+    // Intervals are [start, end) minutes from Monday 12:00 AM.
+    const sourceIntervals = [];
+    DAYS.forEach((day, d) => {
+      const allDay = document.querySelector(`input[name="Config.${day}[0]"]`)
+        ?.checked;
       for (let i = 1; i <= 24; i++) {
-        if (statusArray[i]) {
-          if (start === null) start = i;
-        } else {
-          if (start !== null) {
-            ranges.push([start, i]);
-            start = null;
-          }
+        const on =
+          allDay ||
+          document.querySelector(`input[name="Config.${day}[${i}]"]`)
+            ?.checked;
+        if (on) sourceIntervals.push([d * DAY + (i - 1) * 60, d * DAY + i * 60]);
+      }
+    });
+
+    // Merge touching/overlapping intervals within one week (no wrap).
+    function mergeLinear(list) {
+      const sorted = list
+        .filter(([s, e]) => e > s)
+        .sort((a, b) => a[0] - b[0]);
+      const out = [];
+      for (const [s, e] of sorted) {
+        const last = out[out.length - 1];
+        if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+        else out.push([s, e]);
+      }
+      return out;
+    }
+
+    // Shift by `shift` minutes and wrap around the week, splitting at the edge.
+    function shiftIntervals(list, shift) {
+      const out = [];
+      for (const [s, e] of list) {
+        const ns = mod(s + shift, WEEK);
+        const ne = ns + (e - s);
+        if (ne <= WEEK) out.push([ns, ne]);
+        else out.push([ns, WEEK], [0, ne - WEEK]);
+      }
+      return mergeLinear(out);
+    }
+
+    // Join the last and first interval when they meet at the week edge,
+    // so "Sat 9:00 AM → Mon 9:00 PM" stays one window.
+    function mergeCircular(linear) {
+      if (linear.length > 1) {
+        const first = linear[0];
+        const last = linear[linear.length - 1];
+        if (first[0] === 0 && last[1] === WEEK) {
+          return [...linear.slice(1, -1), [last[0], WEEK + first[1]]];
         }
       }
-      if (start !== null) ranges.push([start, 25]);
-      return ranges;
+      return linear.map((r) => r.slice());
     }
 
-    function formatRanges(ranges, offset) {
-      return ranges
-        .map(([start, end]) => {
-          const startStr = convertRange(start, offset);
-          const endStr = convertRange(end - 1, offset).split(" - ")[1];
-          return `${startStr.split(" - ")[0]} to ${endStr}`;
+    // ---- Formatting -------------------------------------------
+    function fmtClock(mins) {
+      const m = mod(mins, DAY);
+      const h = Math.floor(m / 60);
+      const ampm = h >= 12 ? "PM" : "AM";
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${String(m % 60).padStart(2, "0")} ${ampm}`;
+    }
+    const dayOf = (mins) => SHORT[Math.floor(mod(mins, WEEK) / DAY)];
+    // An end time of exactly midnight belongs to the day before it.
+    const endDayOf = (mins) => dayOf(mins - 1);
+    const fmtAt = (mins) => `${dayOf(mins)} ${fmtClock(mins)}`;
+    const fmtEnd = (mins) => `${endDayOf(mins)} ${fmtClock(mins)}`;
+
+    function fmtDuration(mins) {
+      const d = Math.floor(mins / DAY);
+      const h = Math.floor((mins % DAY) / 60);
+      const m = mins % 60;
+      return [d ? `${d}d` : "", `${h}h`, `${m}m`].filter(Boolean).join(" ");
+    }
+
+    // ---- Views: Manila time or the scan's own time zone ---------
+    const views = {
+      manila: {
+        label: "Manila",
+        long: "Manila time (UTC+08:00)",
+        utc: MANILA_OFFSET,
+        shift: offsetDiff,
+      },
+      source: {
+        label: sourceLabel,
+        long: `the scan's time zone (${sourceLabel})`,
+        utc: sourceOffset,
+        shift: 0,
+      },
+    };
+    for (const v of Object.values(views)) {
+      v.linear = shiftIntervals(sourceIntervals, v.shift);
+      v.windows = mergeCircular(v.linear);
+    }
+    const otherOf = (key) => (key === "manila" ? "source" : "manila");
+    // Same moment, expressed in the other view's week.
+    const toOther = (key, mins) =>
+      key === "manila" ? mins - offsetDiff : mins + offsetDiff;
+
+    function nowIn(view) {
+      const t = new Date(Date.now() + view.utc * 60000);
+      return (
+        mod(t.getUTCDay() - 1, 7) * DAY + t.getUTCHours() * 60 + t.getUTCMinutes()
+      );
+    }
+
+    function dayRanges(view, d) {
+      const lo = d * DAY;
+      const hi = lo + DAY;
+      return view.linear
+        .map(([s, e]) => [Math.max(s, lo), Math.min(e, hi)])
+        .filter(([s, e]) => e > s);
+    }
+    function complement(ranges, lo, hi) {
+      const out = [];
+      let cur = lo;
+      for (const [s, e] of ranges) {
+        if (s > cur) out.push([cur, s]);
+        cur = Math.max(cur, e);
+      }
+      if (cur < hi) out.push([cur, hi]);
+      return out;
+    }
+    const rangeText = ([s, e]) => `${fmtClock(s)} – ${fmtClock(e)}`;
+
+    function summaryLines(view) {
+      const w = view.windows;
+      if (!w.length) return ["No scanning window"];
+      if (w.length === 1 && w[0][1] - w[0][0] >= WEEK) return ["All week"];
+      const lines = [];
+      let group = null;
+      for (const [s, e] of w) {
+        const sameDay = dayOf(s) === endDayOf(e) && e - s < DAY;
+        if (sameDay) {
+          const times = rangeText([s, e]);
+          const d = Math.floor(s / DAY);
+          if (group && group.times === times && group.last === d - 1) {
+            group.last = d;
+            continue;
+          }
+          if (group) lines.push(group);
+          group = { times, first: d, last: d };
+        } else {
+          if (group) lines.push(group);
+          group = null;
+          lines.push({ text: `${fmtAt(s)} → ${fmtEnd(e)}` });
+        }
+      }
+      if (group) lines.push(group);
+      return lines.map((g) => {
+        if (g.text) return g.text;
+        const days =
+          g.first === g.last
+            ? SHORT[g.first]
+            : `${SHORT[g.first]}${g.last - g.first > 1 ? "–" : ", "}${SHORT[g.last]}`;
+        return `${days} ${g.times}`;
+      });
+    }
+
+    // ---- Styles -------------------------------------------------
+    if (!document.getElementById("pe-sw-style")) {
+      const style = document.createElement("style");
+      style.id = "pe-sw-style";
+      style.textContent = `
+.pe-sw{font-family:Montserrat,"Segoe UI",Roboto,Arial,sans-serif;color:#1f2937;background:#fff;border:1px solid #dfe3ea;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.05);margin-top:15px;overflow:hidden;font-size:13px;line-height:1.4}
+.pe-sw *{box-sizing:border-box}
+.pe-sw-head{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;border-bottom:1px solid #eef0f4}
+.pe-sw-head h3{margin:0;font-size:16px;font-weight:700;color:#1f2937;font-family:inherit}
+.pe-sw-sub{color:#6b7280;font-size:12.5px}
+.pe-sw-spacer{flex:1}
+.pe-sw-seg{display:inline-flex;border:1px solid #d1d5db;border-radius:7px;overflow:hidden}
+.pe-sw-seg button,.pe-sw-btn{font:inherit;font-size:12.5px;border:0;background:#fff;color:#374151;padding:6px 12px;cursor:pointer;margin:0}
+.pe-sw-seg button+button{border-left:1px solid #d1d5db}
+.pe-sw-seg button.on{background:#0b6bcb;color:#fff;font-weight:600}
+.pe-sw-btn{border:1px solid #d1d5db;border-radius:7px}
+.pe-sw-btn:hover,.pe-sw-seg button:not(.on):hover{background:#f3f4f6}
+.pe-sw-toggle{width:30px;padding:6px 0;text-align:center}
+.pe-sw.collapsed .pe-sw-body{display:none}
+.pe-sw.collapsed .pe-sw-head{border-bottom:0}
+.pe-sw-status{display:flex;align-items:center;gap:14px;margin:14px 16px 4px;padding:12px 14px;border-radius:8px;border:1px solid}
+.pe-sw-status.no{background:#fdecec;border-color:#f5c2c2}
+.pe-sw-status.ok{background:#e8f7ee;border-color:#b6e3c6}
+.pe-sw-status.none{background:#f3f4f6;border-color:#e5e7eb}
+.pe-sw-ico{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:16px}
+.no .pe-sw-ico{background:#e5484d}.ok .pe-sw-ico{background:#22a355}.none .pe-sw-ico{background:#9ca3af}
+.pe-sw-title{font-size:14.5px;font-weight:700}
+.no .pe-sw-title{color:#b42318}.ok .pe-sw-title{color:#157f3c}.none .pe-sw-title{color:#374151}
+.pe-sw-meta{font-size:12.5px;color:#6b7280;margin-top:2px}
+.pe-sw-meta b{color:#1f2937}
+.pe-sw-next{margin-left:auto;text-align:right;font-size:12.5px;color:#6b7280}
+.pe-sw-next strong{display:block;font-size:14.5px}
+.no .pe-sw-next strong{color:#157f3c}.ok .pe-sw-next strong{color:#b42318}
+.pe-sw-grid{margin:26px 16px 6px}
+.pe-sw-row{display:grid;grid-template-columns:96px 1fr 200px;align-items:center;column-gap:12px;min-height:30px}
+.pe-sw-day{font-weight:600;color:#374151}
+.pe-sw-day small{display:block;font-weight:400;color:#9ca3af;font-size:11px;margin-top:-2px}
+.pe-sw-row.today .pe-sw-day{color:#0b6bcb}
+.pe-sw-track{position:relative;display:grid;grid-template-columns:repeat(24,1fr);gap:2px}
+.pe-sw-hours .pe-sw-track div{grid-column:span 3;font-size:10.5px;color:#9ca3af;padding-bottom:3px;white-space:nowrap}
+.pe-sw-cell{height:22px;border-radius:3px;background:#f2b8b8;cursor:default}
+.pe-sw-cell.ok{background:#34c46a}
+.pe-sw-cell:hover{outline:2px solid #1f2937;outline-offset:-1px}
+.pe-sw-ranges{font-size:12px;color:#4b5563}
+.pe-sw-now{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#0b6bcb;pointer-events:none}
+.pe-sw-nowlabel{position:absolute;top:-18px;transform:translateX(-50%);font-size:11px;font-weight:700;color:#0b6bcb;white-space:nowrap;background:#fff;padding:0 4px;pointer-events:none}
+.pe-sw-table{margin:14px 16px 6px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;width:calc(100% - 32px);border-collapse:separate;border-spacing:0}
+.pe-sw-table th{background:#f3f6fa;text-align:left;padding:8px 12px;font-size:12.5px;color:#374151}
+.pe-sw-table td{padding:8px 12px;border-top:1px solid #eef0f4;vertical-align:top}
+.pe-sw-table td.ok{color:#157f3c}.pe-sw-table td.no{color:#b42318}
+.pe-sw-foot{display:flex;align-items:center;flex-wrap:wrap;gap:16px;padding:10px 16px 14px;font-size:12.5px;color:#4b5563;border-top:1px solid #eef0f4;margin-top:8px}
+.pe-sw-lg{display:inline-flex;align-items:center;gap:6px}
+.pe-sw-lg i{width:14px;height:10px;border-radius:2px;display:inline-block}
+.pe-sw-summary{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pe-sw-summary code{background:#f3f4f6;padding:3px 7px;border-radius:5px;font-family:inherit;font-size:12.5px;color:#1f2937}
+.pe-sw-copy{border:0;background:none;color:#0b6bcb;font:inherit;font-weight:600;cursor:pointer;padding:0 2px}
+.pe-sw-tip{position:fixed;z-index:2147483647;background:#111827;color:#fff;font:12px/1.5 Montserrat,"Segoe UI",Arial,sans-serif;padding:8px 10px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap;pointer-events:none}
+.pe-sw-tip b.ok{color:#86efac}.pe-sw-tip b.no{color:#fca5a5}
+`;
+      document.head.appendChild(style);
+    }
+
+    // ---- Card ---------------------------------------------------
+    document.getElementById("pe-sw-card")?.remove();
+    document.querySelectorAll(".pe-sw-tip").forEach((t) => t.remove());
+
+    const el = (tag, cls, text) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (text != null) n.textContent = text;
+      return n;
+    };
+
+    const card = el("div", "pe-sw");
+    card.id = "pe-sw-card";
+
+    const head = el("div", "pe-sw-head");
+    head.append(el("span", null, "🕓"), el("h3", null, "Scanning window"));
+    const sub = el("span", "pe-sw-sub");
+    head.append(sub, el("span", "pe-sw-spacer"));
+    const seg = el("span", "pe-sw-seg");
+    const segBtns = {};
+    for (const key of ["manila", "source"]) {
+      const b = el("button", null, views[key].label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        state.view = key;
+        render();
+      });
+      segBtns[key] = b;
+      seg.append(b);
+    }
+    const tableBtn = el("button", "pe-sw-btn", "Table view");
+    tableBtn.type = "button";
+    tableBtn.addEventListener("click", () => {
+      state.table = !state.table;
+      render();
+    });
+    const collapseBtn = el("button", "pe-sw-btn pe-sw-toggle", "▾");
+    collapseBtn.type = "button";
+    collapseBtn.title = "Collapse";
+    collapseBtn.addEventListener("click", () => {
+      const c = card.classList.toggle("collapsed");
+      collapseBtn.textContent = c ? "▸" : "▾";
+      collapseBtn.title = c ? "Expand" : "Collapse";
+    });
+    head.append(seg, tableBtn, collapseBtn);
+
+    const body = el("div", "pe-sw-body");
+    const status = el("div", "pe-sw-status");
+    const main = el("div");
+    const foot = el("div", "pe-sw-foot");
+    body.append(status, main, foot);
+    card.append(head, body);
+
+    const tip = el("div", "pe-sw-tip");
+    tip.hidden = true;
+    document.body.appendChild(tip);
+
+    const state = { view: "manila", table: false };
+
+    function isAllowed(view, mins) {
+      const m = mod(mins, WEEK);
+      return view.linear.some(([s, e]) => m >= s && m < e);
+    }
+
+    function renderStatus() {
+      const key = state.view;
+      const view = views[key];
+      const other = views[otherOf(key)];
+      const now = nowIn(view);
+      status.replaceChildren();
+      const w = view.windows;
+      const left = el("div");
+      const ico = el("div", "pe-sw-ico");
+      const meta = el("div", "pe-sw-meta");
+      meta.append(
+        `${fmtAt(now)} ${view.label} = `,
+        el("b", null, fmtAt(toOther(key, now))),
+        ` ${other.label}`,
+      );
+
+      if (!w.length) {
+        status.className = "pe-sw-status none";
+        ico.textContent = "–";
+        left.append(el("div", "pe-sw-title", "No scanning window is set"), meta);
+        status.append(ico, left);
+        return;
+      }
+      const full = w.length === 1 && w[0][1] - w[0][0] >= WEEK;
+      const allowed = isAllowed(view, now);
+      status.className = `pe-sw-status ${allowed ? "ok" : "no"}`;
+      ico.textContent = allowed ? "✓" : "⛔";
+      left.append(
+        el(
+          "div",
+          "pe-sw-title",
+          allowed
+            ? "Scanning is allowed now"
+            : "Blackout now — scanning is not allowed",
+        ),
+        meta,
+      );
+      status.append(ico, left);
+      if (full) return;
+
+      const next = el("div", "pe-sw-next");
+      // Distance forward from now to a point in the week.
+      const ahead = (t) => mod(t - now, WEEK) || WEEK;
+      if (allowed) {
+        const cur = w.find(([s, e]) =>
+          [now, now + WEEK].some((n) => n >= s && n < e),
+        );
+        const end = cur[1];
+        next.append(
+          "Window closes",
+          el(
+            "strong",
+            null,
+            `${fmtEnd(end)} ${view.label} · in ${fmtDuration(ahead(end))}`,
+          ),
+          `${other.label}: ${fmtEnd(toOther(key, end))}`,
+        );
+      } else {
+        const nxt = w
+          .slice()
+          .sort((a, b) => ahead(a[0]) - ahead(b[0]))[0];
+        next.append(
+          "Next window opens",
+          el(
+            "strong",
+            null,
+            `${fmtAt(nxt[0])} ${view.label} · in ${fmtDuration(ahead(nxt[0]))}`,
+          ),
+          `runs until ${fmtEnd(nxt[1])} (${fmtDuration(nxt[1] - nxt[0])})`,
+        );
+      }
+      status.append(next);
+    }
+
+    function cellTip(key, d, h) {
+      const view = views[key];
+      const other = views[otherOf(key)];
+      const lo = d * DAY + h * 60;
+      const hi = lo + 60;
+      const on = dayRanges(view, d)
+        .map(([s, e]) => [Math.max(s, lo), Math.min(e, hi)])
+        .filter(([s, e]) => e > s);
+      const parts = [
+        ...on.map((r) => ["ok", r]),
+        ...complement(on, lo, hi).map((r) => ["no", r]),
+      ].sort((a, b) => a[1][0] - b[1][0]);
+      return parts
+        .map(([cls, [s, e]]) => {
+          const label = cls === "ok" ? "Allowed" : "Blackout";
+          return (
+            `<b class="${cls}">${label}</b> · ${dayOf(s)} ${rangeText([s, e])} ${view.label}` +
+            `<br>= ${dayOf(toOther(key, s))} ${rangeText([toOther(key, s), toOther(key, e)])} ${other.label}`
+          );
         })
         .join("<br>");
     }
 
-    const headerTitle = document.createElement("h3");
-    headerTitle.textContent = `🕓 Weekly Time Availability Summary (from ${utcOffsetMatch[0]} to UTC+08:00 Manila Time)`;
-    headerTitle.style.fontFamily = "Montserrat, sans-serif";
-    headerTitle.style.marginTop = "15px";
-    headerTitle.style.marginBottom = "5px";
-    headerTitle.style.color = "#2c3e50";
+    function renderGrid() {
+      const key = state.view;
+      const view = views[key];
+      const now = nowIn(view);
+      const today = Math.floor(now / DAY);
+      const grid = el("div", "pe-sw-grid");
 
-    const hr = document.createElement("hr");
-    hr.style.marginTop = "0px";
-    hr.style.border = "none";
-    hr.style.borderTop = "2px solid #ccc";
+      const hoursRow = el("div", "pe-sw-row pe-sw-hours");
+      const hoursTrack = el("div", "pe-sw-track");
+      for (let h = 0; h < 24; h += 3) hoursTrack.append(el("div", null, fmtClock(h * 60)));
+      const nowLabel = el("span", "pe-sw-nowlabel", `Now ${fmtClock(now)}`);
+      nowLabel.style.left = `${((now - today * DAY) / DAY) * 100}%`;
+      hoursTrack.append(nowLabel);
+      hoursRow.append(el("div"), hoursTrack, el("div"));
+      grid.append(hoursRow);
 
-    const containerBox = document.createElement("div");
-    containerBox.style.fontFamily = "Montserrat, sans-serif";
-    containerBox.style.marginTop = "10px";
-    containerBox.style.width = "100%";
-    containerBox.style.border = "1px solid #ddd";
-    containerBox.style.borderRadius = "8px";
-    containerBox.style.boxShadow = "0 2px 10px rgba(0, 0, 0, 0.05)";
-    containerBox.style.overflow = "hidden";
-
-    const headerRow = document.createElement("div");
-    headerRow.style.display = "flex";
-    headerRow.style.backgroundColor = "#007bff";
-    headerRow.style.color = "white";
-    headerRow.style.padding = "12px 10px";
-    headerRow.style.fontWeight = "bold";
-
-    [
-      "Day",
-      "Manila Time Availability (UTC+08:00)",
-      "Manila Time Blackout (UTC+08:00)",
-      `Original Timezone Availability (${utcOffsetMatch[0]})`,
-      `Original Timezone Blackout (${utcOffsetMatch[0]})`,
-    ].forEach((text) => {
-      const cell = document.createElement("div");
-      cell.style.flex = "1";
-      cell.textContent = text;
-      headerRow.appendChild(cell);
-    });
-
-    containerBox.appendChild(headerRow);
-
-    days.forEach((day, index) => {
-      const allDayCheckbox = document.querySelector(
-        `input[name="Config.${day}[0]"]`,
-      );
-      const availability = [];
-
-      if (allDayCheckbox?.checked) {
-        for (let i = 1; i <= 24; i++) availability[i] = true;
-      } else {
-        for (let i = 1; i <= 24; i++) {
-          const input = document.querySelector(
-            `input[name="Config.${day}[${i}]"]`,
-          );
-          availability[i] = input?.checked || false;
+      DAYS.forEach((day, d) => {
+        const row = el("div", `pe-sw-row${d === today ? " today" : ""}`);
+        const name = el("div", "pe-sw-day", day.slice(0, 3));
+        if (d === today) name.append(el("small", null, "today"));
+        const track = el("div", "pe-sw-track");
+        const ranges = dayRanges(view, d);
+        for (let h = 0; h < 24; h++) {
+          const lo = d * DAY + h * 60;
+          const hi = lo + 60;
+          const segs = ranges
+            .map(([s, e]) => [Math.max(s, lo), Math.min(e, hi)])
+            .filter(([s, e]) => e > s);
+          const covered = segs.reduce((n, [s, e]) => n + e - s, 0);
+          const cell = el("div", `pe-sw-cell${covered === 60 ? " ok" : ""}`);
+          if (covered > 0 && covered < 60) {
+            // Part of this hour is allowed (time zones with :30/:45 offsets).
+            const stops = segs
+              .map(([s, e]) => {
+                const a = ((s - lo) / 60) * 100;
+                const b = ((e - lo) / 60) * 100;
+                return `#f2b8b8 ${a}%, #34c46a ${a}%, #34c46a ${b}%, #f2b8b8 ${b}%`;
+              })
+              .join(", ");
+            cell.style.background = `linear-gradient(to right, ${stops})`;
+          }
+          cell.addEventListener("mouseenter", () => {
+            tip.innerHTML = cellTip(key, d, h);
+            tip.hidden = false;
+            const r = cell.getBoundingClientRect();
+            const t = tip.getBoundingClientRect();
+            const x = Math.min(
+              Math.max(8, r.left + r.width / 2 - t.width / 2),
+              window.innerWidth - t.width - 8,
+            );
+            const y = r.top - t.height - 8 < 8 ? r.bottom + 8 : r.top - t.height - 8;
+            tip.style.left = `${x}px`;
+            tip.style.top = `${y}px`;
+          });
+          cell.addEventListener("mouseleave", () => (tip.hidden = true));
+          track.append(cell);
         }
-      }
-
-      const isAllDay = allDayCheckbox?.checked;
-      const unavailable = availability.map((v) => !v);
-
-      const manilaAvail = isAllDay
-        ? "<span style='color: green; font-weight: 600;'>All Day</span>"
-        : buildHourRanges(availability).length === 0
-          ? "<span style='color: gray;'>N/A</span>"
-          : `<div style='background-color: #e8f5e9; padding: 5px; border-radius: 4px; color: #2e7d32;'>${formatRanges(
-              buildHourRanges(availability),
-              offsetDiff,
-            )}</div>`;
-
-      const manilaBlack = isAllDay
-        ? "<span style='color: gray;'>N/A</span>"
-        : `<div style='background-color: #ffebee; padding: 5px; border-radius: 4px; color: #c62828;'>${formatRanges(
-            buildHourRanges(unavailable),
-            offsetDiff,
-          )}</div>`;
-
-      const origAvail = isAllDay
-        ? "<span style='color: green; font-weight: 600;'>All Day</span>"
-        : buildHourRanges(availability).length === 0
-          ? "<span style='color: gray;'>N/A</span>"
-          : formatRanges(buildHourRanges(availability), 0);
-
-      const origBlack = isAllDay
-        ? "<span style='color: gray;'>N/A</span>"
-        : `<span style='color: red;'>${formatRanges(
-            buildHourRanges(unavailable),
-            0,
-          )}</span>`;
-
-      const row = document.createElement("div");
-      row.style.display = "flex";
-      row.style.padding = "12px 10px";
-      row.style.backgroundColor = index % 2 === 0 ? "#fdfdfd" : "#f3f7fc";
-      row.style.borderTop = "1px solid #eee";
-
-      [day, manilaAvail, manilaBlack, origAvail, origBlack].forEach(
-        (html, i) => {
-          const cell = document.createElement("div");
-          cell.style.flex = "1";
-          cell.innerHTML = html;
-          row.appendChild(cell);
-        },
-      );
-
-      containerBox.appendChild(row);
-    });
-
-    const container = document.querySelector(
-      "#tab-settings > div > div > div:nth-child(2) > div",
-    );
-    if (container) {
-      container.appendChild(headerTitle);
-      container.appendChild(hr);
-      container.appendChild(containerBox);
-    } else {
-      console.error("Target container not found.");
+        if (d === today) {
+          const line = el("div", "pe-sw-now");
+          line.style.left = `${((now - d * DAY) / DAY) * 100}%`;
+          track.append(line);
+        }
+        const covered = ranges.reduce((n, [s, e]) => n + e - s, 0);
+        const text =
+          covered === DAY
+            ? "All day"
+            : covered === 0
+              ? "Blackout all day"
+              : ranges.map(rangeText).join(", ");
+        row.append(name, track, el("div", "pe-sw-ranges", text));
+        grid.append(row);
+      });
+      return grid;
     }
+
+    function renderTable() {
+      const view = views[state.view];
+      const table = el("table", "pe-sw-table");
+      const tr = el("tr");
+      tr.append(
+        el("th", null, "Day"),
+        el("th", null, `Allowed (${view.label})`),
+        el("th", null, `Blackout (${view.label})`),
+      );
+      table.append(tr);
+      DAYS.forEach((day, d) => {
+        const on = dayRanges(view, d);
+        const off = complement(on, d * DAY, d * DAY + DAY);
+        const row = el("tr");
+        row.append(
+          el("td", null, day),
+          el(
+            "td",
+            "ok",
+            off.length === 0 ? "All day" : on.length ? on.map(rangeText).join("\n") : "—",
+          ),
+          el("td", "no", off.length ? off.map(rangeText).join("\n") : "—"),
+        );
+        row.querySelectorAll("td").forEach((td) => (td.style.whiteSpace = "pre-line"));
+        table.append(row);
+      });
+      return table;
+    }
+
+    function renderFoot() {
+      const view = views[state.view];
+      foot.replaceChildren();
+      const lg = (color, text) => {
+        const s = el("span", "pe-sw-lg");
+        const i = el("i");
+        i.style.background = color;
+        s.append(i, text);
+        return s;
+      };
+      const summary = el("span", "pe-sw-summary");
+      summary.append(`${view.label}:`, el("code", null, summaryLines(view).join(" · ")));
+      const copy = el("button", "pe-sw-copy", "Copy");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        const text = [
+          `Scanning window (schedule set in ${sourceLabel})`,
+          `Manila (UTC+08:00): ${summaryLines(views.manila).join(" · ")}`,
+          `${sourceLabel}: ${summaryLines(views.source).join(" · ")}`,
+        ].join("\n");
+        try {
+          await navigator.clipboard.writeText(text);
+          copy.textContent = "Copied";
+        } catch {
+          copy.textContent = "Copy failed";
+        }
+        setTimeout(() => (copy.textContent = "Copy"), 1500);
+      });
+      summary.append(copy);
+      foot.append(lg("#34c46a", "Scanning allowed"), lg("#f2b8b8", "Blackout"), summary);
+    }
+
+    function render() {
+      const view = views[state.view];
+      sub.textContent = `Schedule set in ${sourceLabel} · shown in ${view.long}`;
+      for (const [k, b] of Object.entries(segBtns)) b.classList.toggle("on", k === state.view);
+      tableBtn.textContent = state.table ? "Timeline view" : "Table view";
+      tip.hidden = true;
+      renderStatus();
+      main.replaceChildren(state.table ? renderTable() : renderGrid());
+      renderFoot();
+    }
+
+    render();
+    container.appendChild(card);
+
+    // Keep "now", the status and the countdown current.
+    let lastMinute = Math.floor(Date.now() / 60000);
+    const timer = setInterval(() => {
+      if (!card.isConnected) {
+        clearInterval(timer);
+        tip.remove();
+        return;
+      }
+      const m = Math.floor(Date.now() / 60000);
+      if (m === lastMinute) return;
+      lastMinute = m;
+      renderStatus();
+      if (!state.table) main.replaceChildren(renderGrid());
+    }, 15000);
   });
 }
 

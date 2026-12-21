@@ -1309,7 +1309,7 @@ const UPDATER_HELP = {
     "The updater isn't set up on this computer yet. In your copy of the repository, open the updater folder and double-click setup-update-button.bat, then fully close and reopen the browser. (You can also update by running \"git pull\" yourself and clicking Reload.)",
   forbidden:
     "The updater only works with the extension loaded from your clone. In the browser's extensions page, use Load unpacked on the \"Portal Extension 26.1\" folder, then try again.",
-  noGit: "Git isn't installed on this computer. Install Git for Windows, then try again.",
+  noGit: "Git couldn't be found on this computer. Install Git for Windows (or GitHub Desktop), close and reopen the browser, then try again.",
   notClone: "Your copy was downloaded as a ZIP, so it can't update itself. Clone the repository with git instead.",
   localChanges: "Some files in your copy were changed by hand, so the update was stopped to keep them. Ask your admin for help.",
   diverged: "Your copy has its own commits that aren't on GitHub, so it can't update automatically. Ask your admin for help.",

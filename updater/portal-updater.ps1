@@ -61,9 +61,57 @@ function Send-Message($message) {
     $stdout.Flush()
 }
 
+# Finds git.exe. The browser starts this script with its own PATH, which may
+# not include Git (Git for Windows set to "Git Bash only", Git installed after
+# the browser was opened, or only GitHub Desktop's built-in Git), so the usual
+# install folders are checked too.
+$script:GitExe = $null
+function Find-Git {
+    if ($script:GitExe) { return $script:GitExe }
+    $candidates = New-Object System.Collections.Generic.List[string]
+
+    # PATH as it is now in the registry (newer than the browser's copy).
+    $paths = @(
+        [Environment]::GetEnvironmentVariable('Path', 'Machine'),
+        [Environment]::GetEnvironmentVariable('Path', 'User'),
+        $env:Path
+    ) -join ';'
+    foreach ($dir in ($paths -split ';')) {
+        if (-not $dir) { continue }
+        $dir = [Environment]::ExpandEnvironmentVariables($dir.Trim('"'))
+        $candidates.Add((Join-Path $dir 'git.exe'))
+    }
+
+    # Git for Windows: install folder from the registry, then default folders.
+    foreach ($key in @('HKLM:\SOFTWARE\GitForWindows', 'HKCU:\SOFTWARE\GitForWindows',
+                       'HKLM:\SOFTWARE\WOW6432Node\GitForWindows')) {
+        try {
+            $dir = (Get-ItemProperty -LiteralPath $key -Name InstallPath -ErrorAction Stop).InstallPath
+            if ($dir) { $candidates.Add((Join-Path $dir 'cmd\git.exe')) }
+        } catch { }
+    }
+    $userPrograms = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Programs' } else { $null }
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432, $userPrograms)) {
+        if ($base) { $candidates.Add((Join-Path $base 'Git\cmd\git.exe')) }
+    }
+
+    # GitHub Desktop's built-in Git (newest app-* folder first).
+    $desktop = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'GitHubDesktop' } else { $null }
+    if ($desktop -and (Test-Path -LiteralPath $desktop)) {
+        Get-ChildItem -LiteralPath $desktop -Directory -Filter 'app-*' -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending |
+            ForEach-Object { $candidates.Add((Join-Path $_.FullName 'resources\app\git\cmd\git.exe')) }
+    }
+
+    foreach ($c in $candidates) {
+        try { if (Test-Path -LiteralPath $c -PathType Leaf) { $script:GitExe = $c; return $c } } catch { }
+    }
+    throw [UpdaterError]::new('noGit', 'Git is not installed, or could not be found.')
+}
+
 function Invoke-Git([string[]]$GitArgs) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = 'git'
+    $psi.FileName = Find-Git
     $psi.Arguments = ($GitArgs | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }) -join ' '
     $psi.WorkingDirectory = $RepoRoot
     $psi.UseShellExecute = $false

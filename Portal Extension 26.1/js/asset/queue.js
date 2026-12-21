@@ -293,55 +293,148 @@ function updatePageTitle() {
 // ============================================================================
 
 /**
- * Creates filter buttons for task types
+ * Loads the task-type map and counts the task tiles on the page. Shared by
+ * Color Coded Task and Filter by Task Type, so either works on its own.
+ */
+async function loadTaskTypeCounts() {
+  const data = await getStorageData(["taskTypesList", "taskColorOverrides"]);
+  const list =
+    Array.isArray(data.taskTypesList) && data.taskTypesList.length
+      ? data.taskTypesList
+      : typeof DEFAULT_TASK_TYPES !== "undefined"
+        ? DEFAULT_TASK_TYPES
+        : [];
+  // The "sgp" site (Admin Panel, Portal Sites) uses its own task-type IDs.
+  await PortalSites.ready;
+  const isSgp = PortalSites.current()?.key === "sgp";
+  const map = buildTaskTypeMap(list, data.taskColorOverrides || {}, isSgp);
+  const tiles = Array.from(
+    document.getElementsByClassName("task-tile task-tile-js"),
+  );
+  tiles.forEach((tile) => {
+    const type = map[tile.getAttribute("data-task-type-id")];
+    if (type) type.count++;
+  });
+  return { map, tiles };
+}
+
+// Dark or light text, whichever reads better on the given background.
+function readableTextColor(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+  if (!m) return "#1f2937";
+  const n = parseInt(m[1], 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // Contrast ratio against white vs. against the dark text (#1f2937).
+  const onWhite = 1.05 / (lum + 0.05);
+  const onDark = (lum + 0.05) / (0.0137 + 0.05);
+  return onDark >= onWhite ? "#1f2937" : "#ffffff";
+}
+
+function injectTaskFilterStyles() {
+  if (document.getElementById("pe-tf-style")) return;
+  const style = document.createElement("style");
+  style.id = "pe-tf-style";
+  style.textContent = `
+.pe-tf{display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:28px;vertical-align:middle;font-family:inherit}
+.pe-tf-chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 14px;border-radius:999px;border:1px solid rgba(0,0,0,.12);font-size:13px;font-weight:600;line-height:1;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.08);transition:transform .12s,box-shadow .12s,opacity .12s;user-select:none;white-space:nowrap}
+.pe-tf-chip:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(0,0,0,.15)}
+.pe-tf-chip:focus-visible{outline:2px solid #0b6bcb;outline-offset:2px}
+.pe-tf-count{min-width:22px;height:22px;padding:0 7px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.75);color:#1f2937;font-size:12px;font-weight:700}
+.pe-tf-all{background:#fff;color:#1f2937;border-color:#cfd6df}
+.pe-tf-all .pe-tf-count{background:#eef1f5}
+.pe-tf.filtering .pe-tf-chip:not(.on){opacity:.5}
+.pe-tf.filtering .pe-tf-chip:not(.on):hover{opacity:.85}
+.pe-tf-chip.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #0b6bcb}
+.pe-tf-all.on{background:#1f2937;color:#fff;border-color:#1f2937}
+.pe-tf-all.on .pe-tf-count{background:rgba(255,255,255,.2);color:#fff}
+.pe-tf-empty{font-size:13px;font-weight:500;color:#6b7280;background:#f3f4f6;border-radius:999px;padding:7px 14px}
+`;
+  document.head.appendChild(style);
+}
+
+/**
+ * Filter by Task Type: one colored chip per task type on the page, with its
+ * count. Click a chip to show only that type; click it again (or "All") to
+ * show every task.
  */
 async function filterTask() {
   const data = await getStorageData(["filterbyEnabled"]);
   if (!data.filterbyEnabled || !isQueuePage()) return;
 
   try {
-    const total = Object.values(taskTypes).reduce(
-      (sum, type) => sum + type.count,
-      0
-    );
-
-    const comment = total === 0 ? "No task Available" : "";
-    const allButton =
-      total === 0
-        ? ""
-        : "&emsp;<a class='btn btn-default btn-sm passTaskID' id='555'>View All</a>";
-
-    const detailsHtml = Object.values(taskTypes)
-      .filter((type) => type.count > 0)
-      .map(
-        (type) =>
-          `&emsp;<a class='btn btn-default btn-sm passTaskID' id='${type.id}' style='background-color: ${type.color};'>${type.label}: ${type.count}</a>`
-      )
-      .join("");
-
     const section = document.getElementsByClassName("section")[0];
     if (!section) return;
+    const { map, tiles } = await loadTaskTypeCounts();
+    const types = Object.values(map).filter((type) => type.count > 0);
+    const total = types.reduce((sum, type) => sum + type.count, 0);
 
-    section.insertAdjacentHTML(
-      "beforeEnd",
-      `
-        <span style='font-size:25px; font-weight: normal; margin-left: 40px'>
-          (${comment}${detailsHtml}${allButton}&nbsp;)
-        </span>
-      `
-    );
+    injectTaskFilterStyles();
+    section.querySelector(".pe-tf")?.remove();
+    const bar = document.createElement("span");
+    bar.className = "pe-tf";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Filter tasks by type");
 
-    // Attach click handlers
-    section.querySelectorAll(".passTaskID").forEach((element) => {
-      element.addEventListener("click", () => {
-        const selectedID = element.id;
-        taskTiles.forEach((taskTile) => {
-          const taskTypeID = taskTile.getAttribute("data-task-type-id");
-          taskTile.style.display =
-            selectedID === "555" || taskTypeID === selectedID ? "" : "none";
-        });
+    if (total === 0) {
+      const empty = document.createElement("span");
+      empty.className = "pe-tf-empty";
+      empty.textContent = "No tasks available";
+      bar.append(empty);
+      section.append(bar);
+      return;
+    }
+
+    let selected = null;
+    const chips = [];
+    const makeChip = (id, label, count, color) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `pe-tf-chip${id === null ? " pe-tf-all" : ""}`;
+      if (color) {
+        chip.style.background = color;
+        chip.style.color = readableTextColor(color);
+      }
+      const text = document.createElement("span");
+      text.textContent = label;
+      const badge = document.createElement("span");
+      badge.className = "pe-tf-count";
+      badge.textContent = count;
+      chip.append(text, badge);
+      chip.title =
+        id === null
+          ? `Show all tasks (${count})`
+          : `Show only ${label} tasks (${count})`;
+      chip.addEventListener("click", () => apply(id === selected ? null : id));
+      chips.push({ id, chip });
+      return chip;
+    };
+
+    function apply(id) {
+      selected = id;
+      tiles.forEach((tile) => {
+        tile.style.display =
+          id === null || tile.getAttribute("data-task-type-id") === id
+            ? ""
+            : "none";
       });
-    });
+      bar.classList.toggle("filtering", id !== null);
+      chips.forEach(({ id: chipId, chip }) => {
+        const on = chipId === id;
+        chip.classList.toggle("on", on);
+        chip.setAttribute("aria-pressed", String(on));
+      });
+    }
+
+    bar.append(makeChip(null, "All", total));
+    types.forEach((type) =>
+      bar.append(makeChip(type.id, type.label, type.count, type.color)),
+    );
+    section.append(bar);
+    apply(null);
   } catch (error) {
     console.error("Error in filterTask:", error);
   }

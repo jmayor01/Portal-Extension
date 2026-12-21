@@ -162,12 +162,96 @@ function Invoke-Update {
     return @{ ok = $true; updated = $true; previous = $s.current; current = Get-LocalVersion }
 }
 
+# ----------------------------------------------------------------------------
+# Install Git (no admin): downloads Portable Git from the official Git for
+# Windows releases on GitHub and unpacks it to %LOCALAPPDATA%\Programs\Git,
+# where Find-Git looks. Only runs when the user clicks "Install Git".
+# The download is checked before it is run: its SHA-256 must match the one
+# GitHub lists for the release file, and if it carries a code signature, that
+# signature must be valid and from the Git for Windows maintainer.
+# ----------------------------------------------------------------------------
+function Install-PortableGit {
+    try {
+        $found = Find-Git
+        return @{ ok = $true; installed = $false; path = $found; version = (Invoke-Git @('--version')).Out }
+    } catch { }
+    if (-not $env:LOCALAPPDATA) { throw [UpdaterError]::new('gitInstallFailed', 'No user folder to install Git into.') }
+
+    try { $Host.UI.RawUI.WindowTitle = 'Portal Extension - installing Git...' } catch { }
+    $ProgressPreference = 'SilentlyContinue'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $arch = if ([Environment]::Is64BitOperatingSystem) { '64-bit' } else { '32-bit' }
+
+    try {
+        $release = Invoke-RestMethod -UseBasicParsing -Uri 'https://api.github.com/repos/git-for-windows/git/releases/latest' `
+            -Headers @{ 'User-Agent' = 'portal-extension-updater'; 'Accept' = 'application/vnd.github+json' }
+    } catch {
+        throw [UpdaterError]::new('gitDownloadFailed', "Couldn't reach GitHub to download Git: $($_.Exception.Message)")
+    }
+    $asset = $release.assets | Where-Object { $_.name -match "^PortableGit-[0-9.]+-$arch\.7z\.exe$" } | Select-Object -First 1
+    if (-not $asset) { throw [UpdaterError]::new('gitDownloadFailed', "The Git release has no Portable Git file for $arch Windows.") }
+    if ($asset.browser_download_url -notmatch '^https://github\.com/git-for-windows/git/releases/download/') {
+        throw [UpdaterError]::new('gitUntrusted', 'Unexpected download address for Git.')
+    }
+
+    $file = Join-Path ([IO.Path]::GetTempPath()) $asset.name
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $file `
+            -Headers @{ 'User-Agent' = 'portal-extension-updater' }
+    } catch {
+        throw [UpdaterError]::new('gitDownloadFailed', "Downloading Git failed: $($_.Exception.Message)")
+    }
+
+    try {
+        # 1. The file must be exactly the one GitHub lists for this release:
+        #    GitHub's own checksum for the file, or else the SHA-256 table in
+        #    the release notes.
+        $expected = $null
+        if ([string]$asset.digest -match '^sha256:([0-9a-fA-F]{64})$') { $expected = $Matches[1] }
+        if (-not $expected) {
+            $line = ([string]$release.body -split "`n") | Where-Object { $_.Contains($asset.name) } | Select-Object -First 1
+            if ($line -match '\b([0-9a-fA-F]{64})\b') { $expected = $Matches[1] }
+        }
+        if (-not $expected) {
+            throw [UpdaterError]::new('gitUntrusted', 'No checksum was found for the Git download, so it was not run.')
+        }
+        $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+        if ($hash -ne $expected.ToUpperInvariant()) {
+            throw [UpdaterError]::new('gitUntrusted', 'The Git download does not match its checksum, so it was not run.')
+        }
+        # 2. A signature, if present, must be valid and from the Git for Windows maintainer.
+        $sig = Get-AuthenticodeSignature -LiteralPath $file
+        if ($sig.Status -eq 'Valid') {
+            if ($sig.SignerCertificate.Subject -notmatch 'Johannes Schindelin') {
+                throw [UpdaterError]::new('gitUntrusted', "The Git download is signed by someone else ($($sig.SignerCertificate.Subject)), so it was not run.")
+            }
+        } elseif ($sig.Status -ne 'NotSigned') {
+            throw [UpdaterError]::new('gitUntrusted', "The Git download's signature is not valid ($($sig.Status)), so it was not run.")
+        }
+
+        # 3. Unpack (a self-extracting archive: -o<folder> -y, no installer, no admin).
+        $dest = Join-Path $env:LOCALAPPDATA 'Programs\Git'
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        $proc = Start-Process -FilePath $file -ArgumentList @("-o`"$dest`"", '-y') -WindowStyle Hidden -Wait -PassThru
+        if ($proc.ExitCode -ne 0) {
+            throw [UpdaterError]::new('gitInstallFailed', "Unpacking Git failed (exit code $($proc.ExitCode)).")
+        }
+    } finally {
+        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+    }
+
+    $script:GitExe = $null
+    $gitPath = Find-Git
+    return @{ ok = $true; installed = $true; path = $gitPath; version = (Invoke-Git @('--version')).Out }
+}
+
 try {
     $request = Read-Message
     if ($null -eq $request) { exit 0 }
     switch ($request.command) {
         'check'  { $s = Get-Status; Send-Message @{ ok = $true; current = $s.current; behind = $s.behind; ahead = $s.ahead; dirty = $s.dirty } }
         'update' { Send-Message (Invoke-Update) }
+        'installGit' { Send-Message (Install-PortableGit) }
         default  { Send-Message @{ ok = $false; code = 'badCommand'; error = "Unknown command: $($request.command)" } }
     }
 } catch {

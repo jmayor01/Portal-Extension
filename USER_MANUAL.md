@@ -31,6 +31,8 @@ The extension only works on machines an admin has registered. You don't need to 
 
 The button only works if you cloned with git (not a ZIP), loaded the extension from the `Portal Extension 26.1` folder of that clone, and haven't edited files in your copy (edits stop the update instead of being overwritten).
 
+**If the popup says Git couldn't be found**, click **Install Git**. It downloads Portable Git from the official Git for Windows releases on GitHub into your own user folder (`%LOCALAPPDATA%\Programs\Git`), so no admin rights are needed. It checks the download's checksum (and its signature, if it has one) before unpacking it. When it's done, click **Update now** again. You can also install Git yourself: `winget install --id Git.Git -e --scope user`, Git for Windows, or GitHub Desktop.
+
 **If you can't use the button** (for example, your computer blocks the setup script): run `git pull` in the repository folder yourself, then click **🔄 Reload to finish update** in the popup, or the 🔄 icon on the extension's card in the browser's extensions page. To turn the button off, run `remove-update-button.bat`.
 
 ### Switching to This Version

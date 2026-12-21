@@ -925,6 +925,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  // ✅ "Install Git" button (shown when the updater can't find Git): the
+  // updater downloads Portable Git into the user's folder, no admin needed.
+  // The state is kept so a reopened popup can show it.
+  if (msg.action === "installGitViaHelper") {
+    chrome.storage.local.set({ gitInstall: { state: "running", at: Date.now() } });
+    askUpdater("installGit").then((result) => {
+      chrome.storage.local.set({
+        gitInstall: { state: result.ok ? "done" : "failed", at: Date.now(), result },
+      });
+      sendResponse(result);
+    });
+    return true;
+  }
+
   // ✅ Encrypted portal passwords — see PORTAL PASSWORD ENCRYPTION above
   if (msg.action === "getCredentials") {
     readCredentials(msg.keys || [])

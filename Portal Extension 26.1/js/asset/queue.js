@@ -377,7 +377,7 @@ function injectQueueStyles() {
 .pe-pt a.pe-pt-scanner{position:absolute;right:20px;top:50%;margin-top:4px;transform:translateY(-50%);display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #cfd6df;background:#fff;color:#374151;font-size:13px;font-weight:600;text-decoration:none}
 .pe-pt a.pe-pt-scanner:hover{background:#f3f6fa;text-decoration:none}
 .pe-pt a.pe-pt-scanner.active{background:#0b6bcb;border-color:#0b6bcb;color:#fff}
-.pe-wf{display:flex;flex-direction:column;gap:3px;margin:8px 0 4px;padding:8px 10px 8px 12px;width:100%;box-sizing:border-box;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.08);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:12px;line-height:1.3}
+.pe-wf{display:flex;flex-direction:column;gap:3px;margin:8px 0 4px;padding:8px 10px 8px 12px;width:100%;max-width:620px;box-sizing:border-box;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.08);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:12px;line-height:1.3}
 .pe-wf-title{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;margin-bottom:2px}
 .pe-wf-row{display:flex;align-items:center;gap:8px;padding:2px 6px;margin:0 -6px;border-radius:6px}
 .pe-wf-row.current{background:#e8f1fc;box-shadow:inset 3px 0 0 #0b6bcb}
@@ -887,15 +887,20 @@ const ACTIVITY_BADGES = {
  */
 function appendInfo(label, value, className, title, container) {
   injectQueueStyles();
-  let box = container.querySelector(":scope > .pe-wf");
+  let box = container.querySelector(":scope > .task-row > .pe-wf");
   if (!box) {
+    // Same wrapper the portal's own rows use, so the box sits on its own
+    // line under the tile's columns.
+    const wrap = document.createElement("div");
+    wrap.className = `task-row ${className || "quaternary"}`;
     box = document.createElement("div");
     box.className = "pe-wf";
     const heading = document.createElement("div");
     heading.className = "pe-wf-title";
     heading.textContent = "Workflow";
     box.append(heading);
-    container.appendChild(box);
+    wrap.append(box);
+    container.appendChild(wrap);
   }
   const { state, who, prefix } = parseActivity(value);
   const row = document.createElement("div");

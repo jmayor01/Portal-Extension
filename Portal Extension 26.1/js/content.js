@@ -691,6 +691,8 @@ function scanningwindow() {
 .pe-sw-toggle{width:30px;padding:6px 0;text-align:center}
 .pe-sw.collapsed .pe-sw-body{display:none}
 .pe-sw.collapsed .pe-sw-head{border-bottom:0}
+.pe-sw.allweek .pe-sw-body>:not(.pe-sw-status),.pe-sw.allweek .pe-sw-seg,.pe-sw.allweek .pe-sw-btn:not(.pe-sw-toggle){display:none}
+.pe-sw.allweek .pe-sw-status{margin-bottom:14px}
 .pe-sw-status{display:flex;align-items:center;gap:14px;margin:14px 16px 4px;padding:12px 14px;border-radius:8px;border:1px solid}
 .pe-sw-status.no{background:#fdecec;border-color:#f5c2c2}
 .pe-sw-status.ok{background:#e8f7ee;border-color:#b6e3c6}
@@ -821,6 +823,18 @@ function scanningwindow() {
         return;
       }
       const full = w.length === 1 && w[0][1] - w[0][0] >= WEEK;
+      card.classList.toggle("allweek", full);
+      if (full) {
+        // Every hour is allowed: there is no window to show.
+        status.className = "pe-sw-status ok";
+        ico.textContent = "✓";
+        left.append(
+          el("div", "pe-sw-title", "No scanning window"),
+          el("div", "pe-sw-meta", "Scanning is allowed at any time, all week. There are no blackout hours."),
+        );
+        status.append(ico, left);
+        return;
+      }
       const allowed = isAllowed(view, now);
       status.className = `pe-sw-status ${allowed ? "ok" : "no"}`;
       ico.textContent = allowed ? "✓" : "⛔";
@@ -835,7 +849,6 @@ function scanningwindow() {
         meta,
       );
       status.append(ico, left);
-      if (full) return;
 
       const next = el("div", "pe-sw-next");
       // Distance forward from now to a point in the week.

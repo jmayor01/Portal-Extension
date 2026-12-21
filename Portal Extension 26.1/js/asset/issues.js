@@ -164,7 +164,9 @@ function oosSet(card, state, value, meta) {
   });
 }
 
-// Reads the scan's Dynamic Site URL and start date from its Overview page.
+// Reads the scan's Dynamic Site URL, start date and assessment type from its
+// Overview page. isApi: the Assessment Type mentions "API" (an API scan has
+// no site URL; its requests come from a collection file).
 async function oosReadScan() {
   const overviewUrl = window.location.href.replace(/\/Issues\//, "/Overview/");
   const response = await fetch(overviewUrl, { credentials: "include" });
@@ -172,15 +174,18 @@ async function oosReadScan() {
   const doc = new DOMParser().parseFromString(await response.text(), "text/html");
   let siteUrl = "";
   let startedOn = "";
+  let assessmentType = "";
   for (const dt of doc.getElementsByTagName("dt")) {
     const name = dt.textContent.replace(/\s+/g, " ").trim();
     const value = (dt.nextElementSibling?.textContent || "").replace(/\s+/g, " ").trim();
     if (name === "Dynamic Site URL") siteUrl = value;
     else if (name === "Started On (Local)") startedOn = value;
+    else if (name === "Assessment Type") assessmentType = value;
   }
   let domain = "";
   try { domain = new URL(siteUrl).hostname.toLowerCase(); } catch { /* not a URL */ }
-  return { siteUrl, startedOn, domain };
+  const isApi = /\bAPI\b/i.test(assessmentType);
+  return { siteUrl, startedOn, domain, assessmentType, isApi };
 }
 
 // Finds a header's value in the vulnerability's HTTP view: a <span> with the
@@ -274,7 +279,7 @@ async function startOosChecker() {
   summary.textContent = "Checking\u2026";
 
   // 1. The scan's site URL and start date.
-  let scan = { siteUrl: "", startedOn: "", domain: "" };
+  let scan = { siteUrl: "", startedOn: "", domain: "", assessmentType: "", isApi: false };
   try {
     scan = await oosReadScan();
     if (scan.siteUrl) {
@@ -286,6 +291,13 @@ async function startOosChecker() {
         setTimeout(() => (copy.textContent = "Copy"), 1500);
       });
       oosSet(urlCard, "info", scan.siteUrl, [["Domain", scan.domain || "\u2014"]]);
+    } else if (scan.isApi) {
+      oosSet(
+        urlCard,
+        "info",
+        "API scan",
+        `This scan is an API request (Assessment Type: ${scan.assessmentType}), so the URL cannot be read from the collection file`,
+      );
     } else {
       oosSet(urlCard, "muted", "Not found", "The Overview page has no Dynamic Site URL");
     }
@@ -316,7 +328,7 @@ async function startOosChecker() {
     const requestHost = http.host.replace(/:\d+$/, "").toLowerCase();
     let domainOk = null;
     if (!scan.domain) {
-      oosSet(domainCard, "muted", "Cannot compare", [["Request host", requestHost], ["Scan domain", "unknown"]]);
+      oosSet(domainCard, "muted", "Cannot compare", [["Request host", requestHost], ["Scan domain", scan.isApi ? "unknown (API scan)" : "unknown"]]);
     } else if (requestHost === scan.domain) {
       domainOk = true;
       oosSet(domainCard, "ok", "Matched", [["Request host", requestHost]]);

@@ -106,8 +106,11 @@ async function AssessmentTypeFilter() {
 
     const anchor = document.getElementsByClassName("contextbar lower")[0];
     if (!anchor) return;
-    injectQueueStyles();
     document.querySelector(".pe-af")?.remove();
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    // Nothing to filter: show no row at all.
+    if (total === 0) return;
+    injectQueueStyles();
 
     const bar = document.createElement("div");
     bar.className = "pe-af";
@@ -118,7 +121,6 @@ async function AssessmentTypeFilter() {
     label.textContent = "Assessment type";
     bar.append(label);
 
-    const total = Object.values(counts).reduce((a, b) => a + b, 0);
     const chips = [];
     const render = () => {
       bar.classList.toggle("filtering", queueFilter.assessment !== null);
@@ -359,7 +361,6 @@ function injectQueueStyles() {
 .pe-tf-chip.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #0b6bcb}
 .pe-tf-all.on{background:#1f2937;color:#fff;border-color:#1f2937}
 .pe-tf-all.on .pe-tf-count{background:rgba(255,255,255,.2);color:#fff}
-.pe-tf-empty{font-size:13px;font-weight:500;color:#6b7280;background:#f3f4f6;border-radius:999px;padding:7px 14px}
 .pe-af{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:14px 0 18px;font-family:inherit}
 .pe-af-label{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;margin-right:4px}
 .pe-af.filtering .pe-tf-chip:not(.on){opacity:.55}
@@ -427,21 +428,14 @@ async function filterTask() {
     const types = Object.values(map).filter((type) => type.count > 0);
     const total = types.reduce((sum, type) => sum + type.count, 0);
 
-    injectQueueStyles();
     section.querySelector(".pe-tf")?.remove();
+    // No tasks: show nothing next to "0 found".
+    if (total === 0) return;
+    injectQueueStyles();
     const bar = document.createElement("span");
     bar.className = "pe-tf";
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Filter tasks by type");
-
-    if (total === 0) {
-      const empty = document.createElement("span");
-      empty.className = "pe-tf-empty";
-      empty.textContent = "No tasks available";
-      bar.append(empty);
-      section.append(bar);
-      return;
-    }
 
     const chips = [];
     const makeChip = (id, label, count, color) => {

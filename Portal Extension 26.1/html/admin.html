@@ -310,6 +310,19 @@
                             <textarea id="set-report-header" rows="3" maxlength="500" placeholder="One line per row, e.g. the team name"></textarea>
                             <p class="muted small">Lines printed under &ldquo;Daily Task Report&rdquo; in the popup&rsquo;s DTR email. Only activated machines receive it.</p>
                         </div>
+                        <label for="set-latest-version">Latest version</label>
+                        <div>
+                            <div class="inline-field">
+                                <input type="text" id="set-latest-version" maxlength="20" placeholder="e.g. 26.12.21" autocomplete="off" spellcheck="false">
+                                <button id="set-latest-mine" class="btn btn-ghost btn-sm" type="button">Use this extension&rsquo;s version</button>
+                            </div>
+                            <p class="muted small">After you push a new version, enter it here. Users with an older version get a notification, a &ldquo;NEW&rdquo; badge on the extension icon and an &ldquo;Update now&rdquo; prompt in the popup (checked every 30 minutes). Leave empty to announce nothing.</p>
+                        </div>
+                        <label for="set-latest-notes">What&rsquo;s new</label>
+                        <div>
+                            <textarea id="set-latest-notes" rows="3" maxlength="500" placeholder="Optional: a short summary of the changes"></textarea>
+                            <p class="muted small">Shown in the notification and the popup with the new version.</p>
+                        </div>
                     </div>
                     <div class="toolbar">
                         <p id="set-action-msg" class="action-msg"></p>

@@ -33,6 +33,8 @@ The button only works if you cloned with git (not a ZIP), loaded the extension f
 
 **If the popup says Git couldn't be found**, click **Install Git**. It downloads Portable Git from the official Git for Windows releases on GitHub into your own user folder (`%LOCALAPPDATA%\Programs\Git`), so no admin rights are needed. It checks the download's checksum (and its signature, if it has one) before unpacking it. When it's done, click **Update now** again. You can also install Git yourself: `winget install --id Git.Git -e --scope user`, Git for Windows, or GitHub Desktop.
 
+**When a new version is out**, the extension tells you: Chrome shows a notification ("Portal Extension … is available"), the extension icon gets a green **NEW** badge, and the popup's **About** tab gets an orange dot and says which version is available and what's new. Click the notification (or open the popup → **About**) and click **Update now**. It checks about every 30 minutes and notifies you once per version; the badge stays until you've updated. (This only works once a team lead has entered the new version in the Admin Panel, below.)
+
 **If you can't use the button** (for example, your computer blocks the setup script): run `git pull` in the repository folder yourself, then click **🔄 Reload to finish update** in the popup, or the 🔄 icon on the extension's card in the browser's extensions page. To turn the button off, run `remove-update-button.bat`.
 
 ### Switching to This Version
@@ -124,6 +126,28 @@ If you've been given admin access, open the **🔐 Admin Panel** button at the b
 
 - **To give someone access:** paste the fingerprint they emailed you, optionally type their name, and click **Add Fingerprint**. They can activate right away; everyone else's extension picks up the change within about 5 minutes.
 - **To revoke access:** click **Remove** next to their fingerprint. They lose access within about 5 minutes.
+- **To announce a new version:** after the new version is pushed to GitHub, go to **Settings**, put it in **Latest version** (click **Use this extension's version** if your own extension is already updated), optionally write a short **What's new**, and click **Save settings**. Everyone on an older version gets a notification within about 30 minutes. Clear the field to stop announcing.
+
+*Setup for the update notice (once, by whoever manages the Supabase project):* run this in the Supabase SQL Editor. It lets the extension read only the latest version and its notes, nothing else from the settings:
+
+```sql
+create or replace function public.latest_release()
+returns json
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select json_build_object(
+    'version', coalesce((select s.value from public.app_settings s where s.key = 'latest_version'), ''),
+    'notes',   coalesce((select s.value from public.app_settings s where s.key = 'latest_notes'), ''));
+$$;
+
+revoke all on function public.latest_release() from public, anon, authenticated;
+grant execute on function public.latest_release() to anon, authenticated;
+```
+
+Until it's run, the extension simply shows no update notices.
 
 **Forgot your password?** On the sign-in screen click **Forgot password?**, enter your email and click **Send reset link**. Open the email and click **Reset password**: a page opens where you type your new password twice. Then sign in to the Admin Panel with it. A reset link works once and expires after a while; send a new one if it says it has expired. If the link opens a page that won't load, copy that page's address, go back to the Admin Panel's **Forgot password?** screen, click **The link didn't open?** and paste it there.
 

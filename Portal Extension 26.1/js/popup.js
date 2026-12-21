@@ -1328,12 +1328,36 @@ function setUpUpdater() {
 
   const running = chrome.runtime.getManifest().version;
 
-  const show = (text, color = "#6c757d") => {
+  const show = (text, color = "#6c757d", notes = "") => {
     status.textContent = "";
     const line = document.createElement("div");
     line.textContent = text;
     line.style.color = color;
     status.appendChild(line);
+    if (notes) {
+      const extra = document.createElement("div");
+      extra.className = "updater-notes";
+      extra.textContent = notes;
+      status.appendChild(extra);
+    }
+  };
+
+  // Newer version published by an admin (background: checkLatestRelease).
+  const aboutChip = document.querySelector('.nav-chip[data-panel="about"]');
+  let available = null;
+  const isNewer = (v) => {
+    const a = String(v || "").split(".").map(Number);
+    const b = running.split(".").map(Number);
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      const d = (a[i] || 0) - (b[i] || 0);
+      if (d) return d > 0;
+    }
+    return false;
+  };
+  const setAvailable = (update) => {
+    available = update && isNewer(update.version) ? update : null;
+    aboutChip?.classList.toggle("has-update", Boolean(available));
+    if (aboutChip) aboutChip.title = available ? `Version ${available.version} is available` : "";
   };
 
   const showError = (result) => {
@@ -1358,6 +1382,13 @@ function setUpUpdater() {
     if (pendingUpdate) {
       show(`Version ${pendingUpdate.version} is ready. Click Reload to finish updating.`, "#198754");
       applyBtn.style.display = "inline-block";
+    } else if (available) {
+      show(
+        `Version ${available.version} is available (you have ${running}). Click "Update now" to install it.`,
+        "#b26a00",
+        available.notes,
+      );
+      applyBtn.style.display = "none";
     } else {
       show(`Version ${running}. Click "Update now" to get the latest version.`);
       applyBtn.style.display = "none";
@@ -1365,10 +1396,35 @@ function setUpUpdater() {
   };
 
   // Show whether a version was already pulled (so Reload can finish it).
-  chrome.storage.local.get("pendingUpdate", ({ pendingUpdate }) => refresh(pendingUpdate));
+  let pending = null;
+  chrome.storage.local.get(["pendingUpdate", "availableUpdate", "openAboutTab"], (stored) => {
+    pending = stored.pendingUpdate || null;
+    setAvailable(stored.availableUpdate);
+    refresh(pending);
+    // Opened from the "new version" notification: go straight to About.
+    if (stored.openAboutTab && Date.now() - stored.openAboutTab < 60 * 1000) {
+      chrome.storage.local.remove("openAboutTab");
+      // The tabs are wired after the saved settings load; try until it shows.
+      const panel = document.getElementById("panel-about");
+      let tries = 0;
+      const openAbout = () => {
+        if (!aboutChip || !panel || panel.classList.contains("is-active") || ++tries > 20) return;
+        aboutChip.click();
+        setTimeout(openAbout, 100);
+      };
+      openAbout();
+    }
+  });
   chrome.runtime.sendMessage({ action: "checkForUpdates" }, (result) => {
     void chrome.runtime.lastError;
-    refresh(result?.hasNewFiles ? { version: result.version } : null);
+    pending = result?.hasNewFiles ? { version: result.version } : null;
+    refresh(pending);
+  });
+  chrome.runtime.sendMessage({ action: "checkLatestRelease" }, (result) => {
+    void chrome.runtime.lastError;
+    if (!result?.ok) return;
+    setAvailable(result.availableUpdate);
+    refresh(pending);
   });
 
   // "Update now": run git pull via the local updater, then restart.

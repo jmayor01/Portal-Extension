@@ -13,7 +13,7 @@
     "https://*/*"
   ],
   
-  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms", "nativeMessaging"],
+  "permissions": ["tabs", "activeTab", "scripting", "offscreen", "storage", "alarms", "nativeMessaging", "notifications"],
   
   "background": {
     "service_worker": "js/background.js"

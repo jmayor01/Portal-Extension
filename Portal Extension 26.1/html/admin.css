@@ -408,6 +408,22 @@ tr.is-off td:not(.switch-cell):not(.actions) { opacity: .5; }
   margin: 0;
 }
 
+.settings-grid .inline-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings-grid .inline-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.settings-grid .inline-field .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .settings-grid .small {
   margin-top: 4px;
   font-size: 12px;

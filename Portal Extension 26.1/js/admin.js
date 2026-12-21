@@ -1736,6 +1736,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const showSiteAction = makeActionMsg(document.getElementById("site-action-msg"));
   const setSupportEmail = document.getElementById("set-support-email");
   const setReportHeader = document.getElementById("set-report-header");
+  const setLatestVersion = document.getElementById("set-latest-version");
+  const setLatestNotes = document.getElementById("set-latest-notes");
+  const setLatestMine = document.getElementById("set-latest-mine");
   const setSaveBtn = document.getElementById("set-save-btn");
   const showSetAction = makeActionMsg(document.getElementById("set-action-msg"));
 
@@ -1932,11 +1935,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const map = Object.fromEntries((Array.isArray(rows) ? rows : []).map((r) => [r.key, r.value || ""]));
       setSupportEmail.value = map.support_email || "";
       setReportHeader.value = map.report_header || "";
+      setLatestVersion.value = map.latest_version || "";
+      setLatestNotes.value = map.latest_notes || "";
     } catch (err) {
       if (err.status === 404) showSetAction(SETTINGS_MISSING, "warn", true);
       else handleApiError(err, "Could not load settings", showSetAction);
     }
   }
+
+  setLatestMine.addEventListener("click", () => {
+    setLatestVersion.value = chrome.runtime.getManifest().version;
+    setLatestVersion.focus();
+  });
 
   setSaveBtn.addEventListener("click", async () => {
     const email = setSupportEmail.value.trim();
@@ -1945,16 +1955,29 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     const header = setReportHeader.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join("\n");
+    const latestVersion = setLatestVersion.value.trim();
+    if (latestVersion && !/^\d{1,4}(\.\d{1,4}){0,3}$/.test(latestVersion)) {
+      showSetAction("Enter the latest version as numbers with dots (e.g. 26.12.21), or leave it empty.", "error");
+      return;
+    }
+    const latestNotes = setLatestNotes.value.trim();
     setSaveBtn.disabled = true;
     try {
       await api("app_settings?on_conflict=key", {
         method: "POST",
-        body: [{ key: "support_email", value: email }, { key: "report_header", value: header }],
+        body: [
+          { key: "support_email", value: email },
+          { key: "report_header", value: header },
+          { key: "latest_version", value: latestVersion },
+          { key: "latest_notes", value: latestNotes },
+        ],
         prefer: "resolution=merge-duplicates,return=minimal",
       });
       setReportHeader.value = header;
-      showSetAction("Settings saved. Users update within about 5 minutes.", "success");
+      setLatestNotes.value = latestNotes;
+      showSetAction("Settings saved. Users update within about 5 minutes (new-version notices within 30).", "success");
       recheckDevice();
+      chrome.runtime.sendMessage({ action: "checkLatestRelease" }, () => void chrome.runtime.lastError);
     } catch (err) {
       if (err.code === "42501") showSetAction("The database refused the change: this account is not an admin.", "error", true);
       else if (err.status === 404) showSetAction(SETTINGS_MISSING, "error", true);

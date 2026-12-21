@@ -1660,6 +1660,30 @@ td[contenteditable="true"]:focus {
   line-height: 1.45;
 }
 
+.updater-notes {
+  margin-top: 6px;
+  padding: 6px 8px;
+  white-space: pre-line;
+  color: var(--ink-700, #344054);
+  background: var(--surface-sunken, #f4f6f8);
+  border-radius: 6px;
+}
+body.dark-mode .updater-notes { color: #c6d3e0; background: #1b2834; }
+
+/* Dot on the About tab when a newer version is published */
+.nav-chip.has-update { position: relative; }
+.nav-chip.has-update::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  right: calc(50% - 34px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e8590c;
+  box-shadow: 0 0 0 2px var(--surface, #fff);
+}
+
 .about-card-actions {
   display: flex;
   flex-wrap: wrap;

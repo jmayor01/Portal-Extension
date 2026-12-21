@@ -262,6 +262,127 @@ function applyUpdate() {
 }
 
 // ============================================================================
+// NEW-VERSION NOTICE
+// An admin publishes the newest version in the Admin Panel (Settings: "Latest
+// version" and "What's new"). Every 30 minutes, and when the browser starts,
+// the extension asks the server for it (Supabase function latest_release).
+// When it is newer than the running version:
+//   - the toolbar icon shows a "NEW" badge,
+//   - Chrome shows one notification per version,
+//   - the popup's About tab says so; "Update now" installs it.
+// Stored in chrome.storage.local:
+//   availableUpdate      { version, notes } or null
+//   notifiedUpdateVersion  the last version a notification was shown for
+// When the function is missing or the server can't be reached, nothing changes.
+// ============================================================================
+
+const RELEASE_CHECK_ALARM = "releaseCheck";
+const UPDATE_NOTIFICATION_ID = "pe-update-available";
+const VERSION_RE = /^\d{1,4}(\.\d{1,4}){0,3}$/;
+
+// 26.12.21 vs 26.12.3 -> compares number by number. >0 when a is newer.
+function compareVersions(a, b) {
+  const pa = String(a).split(".").map(Number);
+  const pb = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+async function showUpdateBadge(on) {
+  try {
+    await chrome.action.setBadgeText({ text: on ? "NEW" : "" });
+    if (on) await chrome.action.setBadgeBackgroundColor({ color: "#198754" });
+    if (on && chrome.action.setBadgeTextColor) await chrome.action.setBadgeTextColor({ color: "#ffffff" });
+    await chrome.action.setTitle({ title: on ? "Portal Extension: a new version is available" : "Portal Extension" });
+  } catch (err) {
+    console.debug("Badge update failed:", err.message);
+  }
+}
+
+// minAgeMs: skip the request when the last one is more recent than that
+// (the service worker wakes often; the alarm and the popup always ask).
+async function checkLatestRelease({ minAgeMs = 0 } = {}) {
+  const running = chrome.runtime.getManifest().version;
+  const stored = await chrome.storage.local.get(["availableUpdate", "releaseCheckedAt"]);
+  if (minAgeMs && Date.now() - (stored.releaseCheckedAt || 0) < minAgeMs) {
+    // Already up to date with what was found (e.g. just after updating).
+    const still = stored.availableUpdate && compareVersions(stored.availableUpdate.version, running) > 0;
+    if (stored.availableUpdate && !still) await chrome.storage.local.set({ availableUpdate: null });
+    await showUpdateBadge(Boolean(still));
+    return still ? stored.availableUpdate : null;
+  }
+  await chrome.storage.local.set({ releaseCheckedAt: Date.now() });
+
+  let release;
+  try {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/latest_release`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+      body: "{}",
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    release = await response.json();
+  } catch {
+    return null;
+  }
+
+  const version = typeof release?.version === "string" ? release.version.trim() : "";
+  const notes = typeof release?.notes === "string" ? release.notes.trim().slice(0, 500) : "";
+  const newer = VERSION_RE.test(version) && compareVersions(version, running) > 0;
+  const availableUpdate = newer ? { version, notes } : null;
+
+  await chrome.storage.local.set({ availableUpdate });
+  await showUpdateBadge(newer);
+
+  if (newer && chrome.notifications) {
+    const { notifiedUpdateVersion } = await chrome.storage.local.get("notifiedUpdateVersion");
+    if (notifiedUpdateVersion !== version) {
+      await chrome.storage.local.set({ notifiedUpdateVersion: version });
+      try {
+        await chrome.notifications.create(UPDATE_NOTIFICATION_ID, {
+          type: "basic",
+          iconUrl: chrome.runtime.getURL("icons/icon128.png"),
+          title: `Portal Extension ${version} is available`,
+          message: notes || `You have ${running}. Open the extension, go to About and click "Update now".`,
+          contextMessage: notes ? `You have ${running}. Open About > Update now.` : "",
+          priority: 1,
+        });
+      } catch (err) {
+        console.debug("Notification failed:", err.message);
+      }
+    }
+  }
+  return availableUpdate;
+}
+
+if (chrome.notifications) {
+  chrome.notifications.onClicked.addListener(async (id) => {
+    if (id !== UPDATE_NOTIFICATION_ID) return;
+    chrome.notifications.clear(id);
+    await chrome.storage.local.set({ openAboutTab: Date.now() });
+    try {
+      await chrome.action.openPopup();
+    } catch {
+      // No browser window has focus: the badge on the icon stays as a reminder.
+    }
+  });
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === RELEASE_CHECK_ALARM) checkLatestRelease();
+});
+
+chrome.alarms.get(RELEASE_CHECK_ALARM, (existing) => {
+  if (!existing) chrome.alarms.create(RELEASE_CHECK_ALARM, { periodInMinutes: 30 });
+});
+
+checkLatestRelease({ minAgeMs: 10 * 60 * 1000 });
+
+// ============================================================================
 // LICENSE CHECK AND PORTAL SITES
 // Activation is decided by the server (Supabase functions activate_device and
 // check_device, see supabase/setup.sql); nothing secret is in this code.
@@ -904,6 +1025,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "checkForUpdates") {
     checkForNewFiles()
       .then((result) => sendResponse({ ok: true, ...result }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  // ✅ Ask the server for the newest published version (popup, Admin Panel)
+  if (msg.action === "checkLatestRelease") {
+    checkLatestRelease()
+      .then((availableUpdate) => sendResponse({ ok: true, availableUpdate }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }

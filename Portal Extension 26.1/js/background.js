@@ -1124,6 +1124,9 @@ function pushRegionNumbersToAllTabs() {
 // to the offscreen document to parse, and stores the result.
 // ============================================================
 
+// Regions whose last fetch failed (so the failure is logged only once).
+const regionFailing = new Set();
+
 async function fetchRegionNumber(region) {
   try {
     await ensureOffscreen();
@@ -1133,7 +1136,7 @@ async function fetchRegionNumber(region) {
       throw new Error(`No URL configured for region: ${region}`);
     }
 
-    console.log(`[${region}] Fetching URL: ${url}`);
+    console.debug(`[${region}] Fetching URL: ${url}`);
 
     const response = await fetch(url, {
       method: "GET",
@@ -1141,7 +1144,7 @@ async function fetchRegionNumber(region) {
       redirect: "follow",
     });
 
-    console.log(
+    console.debug(
       `[${region}] Response: ${response.status} ${response.statusText}`,
     );
 
@@ -1150,7 +1153,7 @@ async function fetchRegionNumber(region) {
     }
 
     const html = await response.text();
-    console.log(`[${region}] HTML length: ${html.length}`);
+    console.debug(`[${region}] HTML length: ${html.length}`);
 
     const result = await new Promise((resolve) => {
       if (!chrome?.runtime?.id) {
@@ -1177,14 +1180,23 @@ async function fetchRegionNumber(region) {
     });
 
     regionNumbers[region] = result;
+    if (regionFailing.has(region)) {
+      regionFailing.delete(region);
+      console.info(`[${region}] Task Queue count is updating again.`);
+    }
     pushRegionNumbersToAllTabs();
   } catch (err) {
-    console.error(`Error fetching ${region}:`, {
-      message: err?.message,
-      stack: err?.stack,
-      region,
-      url: regionUrls?.[region],
-    });
+    // Usually: not logged in to that region (the portal redirects to its
+    // login page), an expired session, or no network. This runs every few
+    // seconds, so say it once per region until it works again, as a
+    // warning rather than an error.
+    if (!regionFailing.has(region)) {
+      regionFailing.add(region);
+      console.warn(
+        `[${region}] Could not read the Task Queue count (${err?.message || err}). ` +
+          "Are you logged in to this region? The badge shows 0 until it works again.",
+      );
+    }
 
     regionNumbers[region] = "0";
     pushRegionNumbersToAllTabs();

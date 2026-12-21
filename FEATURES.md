@@ -87,7 +87,7 @@ Username, Shift, Full Name, Email, and a scan-file save location — used by the
 | **Color Coded Task** | Colors each task tile's background based on its task type, using the colors set in the popup's Task Color Picker. Also scrolls the browser tab title to show the total task count. |
 | **Priority Scan / Nearing SLA Highlight** | Adds a red "Prioritized" label next to any task whose elapsed SLA timer is 1+ days and any hours over (i.e. clearly overdue). |
 | **Blackout Scanning Window Highlight** | Bolds and color-codes "Blackout Begins" (red), "Blackout Ends" (green), and "Inside Blackout Window" (brown) labels so blackout status is easy to spot at a glance. |
-| **Display Tester Names and Connect Status** | For each task tile, fetches the scan's detail pages in the background and adds the relevant tester/status info directly on the tile — e.g. QA1/QA2/Remediation tester names on Review tasks, Connect status and automated scan status on Prep/Monitor tasks, workflow tester names (AS/BL/AC/IV) on those task types. |
+| **Display Tester Names and Connect Status** | For each task tile, reads the scan's detail pages in the background and adds a white **Workflow** box listing each stage (e.g. AS, BL, AC, IV; QA1/QA2/REM on Review tasks; PS/M on Monitor and QA tasks) with a colored status (✓ Done, ⏸ Waiting, ● Assigned, ▶ In progress) and the person. The row for the tile's own task is highlighted. Connect status and automated scan status appear as small labels under the task name (Connect: Yes in red). Names are shown as plain text. |
 | **Display Claimed Machine on Task Queue** | Fetches each task's Overview page and shows which scanner VM is assigned directly on the tile, with a link to it (or a "claim a machine" shortcut if unassigned). |
 
 ---

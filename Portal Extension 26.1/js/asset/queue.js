@@ -377,6 +377,25 @@ function injectQueueStyles() {
 .pe-pt a.pe-pt-scanner{position:absolute;right:20px;top:50%;margin-top:4px;transform:translateY(-50%);display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #cfd6df;background:#fff;color:#374151;font-size:13px;font-weight:600;text-decoration:none}
 .pe-pt a.pe-pt-scanner:hover{background:#f3f6fa;text-decoration:none}
 .pe-pt a.pe-pt-scanner.active{background:#0b6bcb;border-color:#0b6bcb;color:#fff}
+.pe-wf{display:flex;flex-direction:column;gap:3px;margin:8px 0 4px;padding:8px 10px 8px 12px;width:100%;box-sizing:border-box;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.08);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:12px;line-height:1.3}
+.pe-wf-title{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;margin-bottom:2px}
+.pe-wf-row{display:flex;align-items:center;gap:8px;padding:2px 6px;margin:0 -6px;border-radius:6px}
+.pe-wf-row.current{background:#e8f1fc;box-shadow:inset 3px 0 0 #0b6bcb}
+.pe-wf-stage{flex:none;width:30px;font-weight:700;color:#1f2937}
+.pe-wf-row.current .pe-wf-stage{color:#0b6bcb}
+.pe-wf-badge{flex:none;min-width:78px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.pe-wf-badge.done{background:#dcfce7;color:#166534}
+.pe-wf-badge.waiting{background:#fef3c7;color:#92400e}
+.pe-wf-badge.assigned{background:#dbeafe;color:#1e40af}
+.pe-wf-badge.working{background:#e0e7ff;color:#3730a3}
+.pe-wf-badge.other{background:#f3f4f6;color:#374151}
+.pe-wf-name{min-width:0;color:#1f2937;font-weight:600;overflow-wrap:anywhere}
+.pe-wf-name small{font-weight:500;color:#6b7280;font-size:11px;margin-right:3px}
+.pe-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;padding:3px 10px;border-radius:999px;border:1px solid #d1d5db;background:rgba(255,255,255,.85);color:#374151;font-size:12px;font-weight:600;white-space:nowrap}
+.pe-pill b{font-weight:700}
+.pe-pill i{width:8px;height:8px;border-radius:50%;display:inline-block;background:#9ca3af}
+.pe-pill.alert{background:#fde2e7;border-color:#f5b5c3;color:#b4123c}
+.pe-pill.alert i{background:#e11d48}
 `;
   document.head.appendChild(style);
 }
@@ -641,6 +660,17 @@ function processTaskTile(tile, taskTypeId, scanId) {
     "14": handleQA2,
   };
 
+  // The stage this tile's own task is for, highlighted in the Workflow box.
+  const ownStage = {
+    "84": "Authentication and Session",
+    "85": "Business Logic",
+    "12": "Access Control",
+    "13": "Input Validation",
+    "5": "Quality 1",
+    "14": "Quality 2",
+  }[taskTypeId];
+  if (ownStage) infoContainer.dataset.peStage = ownStage;
+
   const handler = taskTypeHandlers[taskTypeId];
   if (handler) {
     handler(scanId, infoContainer, statloc);
@@ -657,19 +687,10 @@ function handleDAQuality(scanId, infoContainer, statloc) {
     if (!statusEl) return;
 
     const fdc = statusEl.innerText;
-    const fdccolor = fdc === "In Progress - Scan Imported" ? "#094016" : "#520915";
 
-    const div = document.createElement("div");
-    div.className = "task-col stat";
-    div.innerHTML = `
-      <div class="task-tile-completed-by" title="DA Quality Status">
-        <div class="caption" title="DA Quality Status">
-          <b style="color:${fdccolor};">DA Quality Status:</b>
-        </div>
-        <div style="color:${fdccolor};" class="value">${fdc}</div>
-      </div>
-    `;
-    statloc?.nextElementSibling?.appendChild(div);
+    appendStatusPill("DA Quality", fdc, "#e5e7eb", "DA Quality Status", statloc, {
+      dot: fdc === "In Progress - Scan Imported" ? "#16a34a" : "#e11d48",
+    });
   });
 }
 
@@ -735,24 +756,9 @@ function handleConnectStatus(scanId, statloc, callback = null) {
   fetchData(url, (doc) => {
     const fdcElement = doc.querySelector(".col-sm-6")?.childNodes[5]?.childNodes[5]?.childNodes[3];
     const fdc = fdcElement ? fdcElement.innerText.replace(/\s/g, "") : "";
-    const fdccolor = fdc === "Yes" ? "#E5004C" : "Black";
-
-    const div = document.createElement("div");
-    div.className = "task-col stat";
-    div.innerHTML = `
-      <div class="task-tile-completed-by" title="Connect Status">
-        <div class="caption" title="Connect Status">
-          <b style="color:${fdccolor}; font-weight: bold; text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);">
-            Connect:
-          </b>
-        </div>
-        <div style="color:${fdccolor}; font-weight: bold; text-shadow: 2px 2px 5px rgba(0, 0, 0, 0.5);" class="value">
-          ${fdc}
-        </div>
-      </div>
-    `;
-
-    statloc?.nextElementSibling?.appendChild(div);
+    if (fdc) {
+      appendStatusPill("Connect", fdc, null, "Connect status", statloc, { alert: fdc === "Yes" });
+    }
 
     if (callback) callback();
   });
@@ -853,18 +859,87 @@ function extractTesterInfo(divElements, targetStages) {
 }
 
 /**
- * Appends tester info to container
+ * Reads a workflow stage's status line from the portal, e.g.
+ * "Ana completed this activity", "waiting until Ana continues work on this",
+ * "assigned to Ana".
+ */
+function parseActivity(text) {
+  const t = String(text || "").trim();
+  let m;
+  if (/^(activity completed|automated scan)$/i.test(t)) return { state: "done", who: "Automated scan" };
+  if ((m = t.match(/^(.+?) completed this activity\.?$/i))) return { state: "done", who: m[1] };
+  if ((m = t.match(/^waiting (?:until|for) (.+?) (?:to )?continues? work(?:ing)? on this/i))) return { state: "waiting", who: m[1], prefix: "on" };
+  if ((m = t.match(/^assigned to (.+?)\.?$/i))) return { state: "assigned", who: m[1] };
+  if ((m = t.match(/^(.+?) (?:is (?:currently )?)?(?:working|started working) on this/i))) return { state: "working", who: m[1] };
+  return { state: "other", who: t };
+}
+
+const ACTIVITY_BADGES = {
+  done: "✓ Done",
+  waiting: "⏸ Waiting",
+  assigned: "● Assigned",
+  working: "▶ In progress",
+  other: "• Status",
+};
+
+/**
+ * Adds one stage to the tile's Workflow box (created on first use).
  */
 function appendInfo(label, value, className, title, container) {
-  const div = document.createElement("div");
-  div.className = `task-row ${className}`;
-  div.innerHTML = `
-    <div class="task-tile-completed-by" title="${title}">
-      <div class="caption" title="${title}"><b>${label}</b></div>
-      <div style="color:#800020" class="value">${value}</div>
-    </div>
-  `;
-  container.appendChild(div);
+  injectQueueStyles();
+  let box = container.querySelector(":scope > .pe-wf");
+  if (!box) {
+    box = document.createElement("div");
+    box.className = "pe-wf";
+    const heading = document.createElement("div");
+    heading.className = "pe-wf-title";
+    heading.textContent = "Workflow";
+    box.append(heading);
+    container.appendChild(box);
+  }
+  const { state, who, prefix } = parseActivity(value);
+  const row = document.createElement("div");
+  row.className = `pe-wf-row${container.dataset.peStage === title ? " current" : ""}`;
+  row.title = `${title}: ${String(value || "").trim()}`;
+
+  const stage = document.createElement("span");
+  stage.className = "pe-wf-stage";
+  stage.textContent = label.replace(/:$/, "");
+  const badge = document.createElement("span");
+  badge.className = `pe-wf-badge ${state}`;
+  badge.textContent = ACTIVITY_BADGES[state];
+  const name = document.createElement("span");
+  name.className = "pe-wf-name";
+  if (prefix) {
+    const small = document.createElement("small");
+    small.textContent = prefix;
+    name.append(small);
+  }
+  name.append(who);
+  row.append(stage, badge, name);
+  box.append(row);
+}
+
+/**
+ * Adds a small status label ("Connect: Yes", "Scan: Scanning") next to
+ * the task name.
+ */
+function appendStatusPill(label, value, color, title, statloc, opts = {}) {
+  const target = statloc?.nextElementSibling;
+  if (!target) return;
+  injectQueueStyles();
+  const wrap = document.createElement("div");
+  wrap.className = "task-col stat";
+  const pill = document.createElement("span");
+  pill.className = `pe-pill${opts.alert ? " alert" : ""}`;
+  pill.title = title;
+  const dot = document.createElement("i");
+  if (opts.dot || color) dot.style.background = opts.dot || color;
+  const b = document.createElement("b");
+  b.textContent = `${label}:`;
+  pill.append(dot, b, ` ${value}`);
+  wrap.append(pill);
+  target.appendChild(wrap);
 }
 
 /**
@@ -874,23 +949,16 @@ function appendScanStatus(status, statloc) {
   if (!status || status.trim() === "") return;
 
   const statusConfig = {
-    "AutomatedScan-Failed": { color: "#F2BED1", label: "Scan Failed" },
-    "AutomatedScan-Scanning": { color: "#FFE569", label: "Scanning" },
-    "AutomatedScan-Queued": { color: "#00C4FF", label: "Queued" },
-    "AutomatedScan-Success": { color: "#00DFA2", label: "Success" },
+    "AutomatedScan-Failed": { color: "#e11d48", label: "Failed", alert: true },
+    "AutomatedScan-Scanning": { color: "#f59e0b", label: "Scanning" },
+    "AutomatedScan-Queued": { color: "#0ea5e9", label: "Queued" },
+    "AutomatedScan-Success": { color: "#16a34a", label: "Success" },
   };
 
-  const config = statusConfig[status] || { color: "#1B9C85", label: status };
-
-  const div = document.createElement("div");
-  div.className = "task-col stat";
-  div.innerHTML = `
-    <div style="background-color:${config.color}" class="task-tile-completed-by" title="Automated Scan Status">
-      <div class="caption" title="Automated Scan Status"><b>Automated Scan Status:</b></div>
-      <div class="value">${config.label}</div>
-    </div>
-  `;
-  statloc?.nextElementSibling?.appendChild(div);
+  const config = statusConfig[status] || { color: "#6b7280", label: status };
+  appendStatusPill("Automated scan", config.label, config.color, "Automated scan status", statloc, {
+    alert: config.alert,
+  });
 }
 
 // ============================================================================

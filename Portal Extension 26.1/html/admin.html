@@ -36,28 +36,28 @@
                 <p id="login-error" class="form-error"></p>
             </form>
             <form id="recover-form" class="hidden" autocomplete="on">
-                <p class="muted recover-intro">Enter your account email and we'll email you a reset code.</p>
+                <p class="muted recover-intro">Enter your account email and we'll email you a link to set a new password.</p>
                 <label class="field">
                     <span>Email</span>
                     <input type="email" id="recover-email" placeholder="you@example.com" required autocomplete="username">
                 </label>
-                <button type="submit" id="recover-btn" class="btn btn-primary btn-block">Send reset code</button>
-                <button type="button" id="have-link" class="link-inline">I already have a reset code</button>
+                <button type="submit" id="recover-btn" class="btn btn-primary btn-block">Send reset link</button>
+                <button type="button" id="have-link" class="link-inline">The link didn&rsquo;t open?</button>
                 <button type="button" id="recover-back" class="link-inline">Back to sign in</button>
                 <p id="recover-msg" class="form-error"></p>
             </form>
             <form id="reset-form" class="hidden" autocomplete="off">
                 <p id="reset-sent" class="form-error ok hidden"></p>
-                <p class="muted recover-intro">Enter the code from the reset email and choose a new password.</p>
+                <p class="muted recover-intro">Open the email and click <b>Reset password</b>. A page opens where you choose your new password.</p>
+                <p class="muted recover-hint">If that page doesn&rsquo;t load, copy its address from the address bar (or right-click <b>Reset password</b> in the email and choose <b>Copy link address</b>), paste it below and choose your new password here.</p>
                 <label class="field">
                     <span>Email</span>
                     <input type="email" id="reset-email" placeholder="you@example.com" required autocomplete="username">
                 </label>
                 <label class="field">
-                    <span>Reset code</span>
-                    <input type="text" id="reset-link" class="code-input" placeholder="123456" required spellcheck="false" autocomplete="one-time-code" inputmode="numeric">
+                    <span>Reset link</span>
+                    <input type="text" id="reset-link" placeholder="Paste the link here" required spellcheck="false" autocomplete="off">
                 </label>
-                <p class="muted recover-hint">No code in the email? Right-click <b>Reset password</b> in it, choose <b>Copy link address</b> and paste the link here instead.</p>
                 <label class="field">
                     <span>New password</span>
                     <input type="password" id="reset-pass" placeholder="At least 8 characters" required autocomplete="new-password">

@@ -243,9 +243,7 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
 .link-inline:hover { text-decoration: underline; }
 .form-error.ok { color: var(--success); }
 .recover-intro { margin: 0 0 18px; }
-.recover-hint { margin: -6px 0 16px; font-size: 12px; }
-.code-input { letter-spacing: .25em; font-variant-numeric: tabular-nums; }
-.code-input:placeholder-shown { letter-spacing: .25em; }
+.recover-hint { margin: -8px 0 16px; font-size: 12px; }
 #reset-sent { margin: 0 0 12px; min-height: 0; }
 
 /* ---------------- Modal ---------------- */

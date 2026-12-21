@@ -114,11 +114,13 @@ async function signOut() {
 
 // Send a password-reset email via Supabase Auth. The public endpoint responds
 // 200 even for an unknown address (so it can't be used to probe which emails
-// exist). The admin panel is an extension page with no website behind it, so
-// the emailed link's redirect has nowhere useful to go; instead the user
-// types the email's code (or pastes its link) into the panel (redeemResetCode).
+// exist). The emailed link sends the user to html/reset.html, where they
+// choose a new password; that page must be listed under Authentication > URL
+// Configuration > Redirect URLs, or Supabase falls back to its Site URL. As a
+// fallback the panel also takes a pasted link (or code) (redeemResetCode).
 async function sendPasswordRecovery(email) {
-  const response = await fetch(`${AUTH_URL}/recover`, {
+  const redirectTo = chrome.runtime.getURL("html/reset.html");
+  const response = await fetch(`${AUTH_URL}/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
     method: "POST",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({ email }),
@@ -135,12 +137,12 @@ async function sendPasswordRecovery(email) {
 //  - an error landing page: ...#error=...&error_description=...
 function parseResetLink(text) {
   const raw = String(text || "").trim();
-  if (!raw) throw new Error("Enter the code from the email.");
+  if (!raw) throw new Error("Paste the reset link.");
   let url;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("Enter the code from the email (numbers only), or paste the whole reset link.");
+    throw new Error("That doesn't look like a link. Copy the whole link and try again.");
   }
   const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
   if (hash.get("error") || hash.get("error_description")) {
@@ -537,7 +539,7 @@ document.addEventListener("DOMContentLoaded", () => {
       recoverBtn.disabled = true;
       try {
         await sendPasswordRecovery(email);
-        showResetForm(`If an account exists for ${email}, a reset code is on its way. Check your email.`, email);
+        showResetForm(`If an account exists for ${email}, a reset email is on its way.`, email);
       } catch (err) {
         recoverMsg.textContent = err.message;
       } finally {

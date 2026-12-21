@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="no-referrer">
+    <title>Set a new password</title>
+    <link rel="stylesheet" href="admin.css">
+    <link rel="stylesheet" href="password-toggle.css">
+</head>
+<body>
+    <!-- Opened from the password-reset email (Supabase redirects here with the
+         one-time session in the URL fragment). Web-accessible, so it refuses
+         to run inside a frame; see js/reset.js. -->
+    <div class="login-wrap">
+        <div class="login-card">
+            <div class="brand">
+                <div class="brand-mark">PE</div>
+                <div class="brand-text">
+                    <h1>Set a new password</h1>
+                    <p>Portal Extension Admin</p>
+                </div>
+            </div>
+            <form id="newpw-form" class="hidden" autocomplete="off">
+                <p class="muted recover-intro">Choose a new password for <b id="newpw-email">your account</b>.</p>
+                <label class="field">
+                    <span>New password</span>
+                    <input type="password" id="newpw-pass" placeholder="At least 8 characters" required autocomplete="new-password">
+                </label>
+                <label class="field">
+                    <span>Confirm new password</span>
+                    <input type="password" id="newpw-pass2" placeholder="Type it again" required autocomplete="new-password">
+                </label>
+                <button type="submit" id="newpw-btn" class="btn btn-primary btn-block">Set new password</button>
+                <p id="newpw-msg" class="form-error"></p>
+            </form>
+            <div id="newpw-done" class="hidden">
+                <p id="newpw-status" class="form-error"></p>
+                <a href="admin.html" class="btn btn-primary btn-block">Open the Admin Panel</a>
+            </div>
+        </div>
+    </div>
+    <script src="../js/supabase-config.js"></script>
+    <script src="../js/password-toggle.js"></script>
+    <script src="../js/reset.js"></script>
+</body>
+</html>

@@ -33,6 +33,10 @@
     {
       "resources": ["fonts/*.woff2"],
       "matches": ["https://*/*"]
+    },
+    {
+      "resources": ["html/reset.html"],
+      "matches": ["<all_urls>"]
     }
   ],
   

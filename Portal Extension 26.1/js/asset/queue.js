@@ -377,20 +377,17 @@ function injectQueueStyles() {
 .pe-pt a.pe-pt-scanner{position:absolute;right:20px;top:50%;margin-top:4px;transform:translateY(-50%);display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #cfd6df;background:#fff;color:#374151;font-size:13px;font-weight:600;text-decoration:none}
 .pe-pt a.pe-pt-scanner:hover{background:#f3f6fa;text-decoration:none}
 .pe-pt a.pe-pt-scanner.active{background:#0b6bcb;border-color:#0b6bcb;color:#fff}
-.pe-wf{display:flex;flex-direction:column;gap:3px;margin:8px 0 4px;padding:8px 10px 8px 12px;width:100%;max-width:620px;box-sizing:border-box;background:rgba(255,255,255,.88);border:1px solid rgba(0,0,0,.08);border-radius:8px;box-shadow:0 1px 2px rgba(0,0,0,.06);font-size:12px;line-height:1.3}
-.pe-wf-title{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7280;margin-bottom:2px}
-.pe-wf-row{display:flex;align-items:center;gap:8px;padding:2px 6px;margin:0 -6px;border-radius:6px}
-.pe-wf-row.current{background:#e8f1fc;box-shadow:inset 3px 0 0 #0b6bcb}
-.pe-wf-stage{flex:none;width:30px;font-weight:700;color:#1f2937}
-.pe-wf-row.current .pe-wf-stage{color:#0b6bcb}
-.pe-wf-badge{flex:none;min-width:78px;display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
-.pe-wf-badge.done{background:#dcfce7;color:#166534}
-.pe-wf-badge.waiting{background:#fef3c7;color:#92400e}
-.pe-wf-badge.assigned{background:#dbeafe;color:#1e40af}
-.pe-wf-badge.working{background:#e0e7ff;color:#3730a3}
-.pe-wf-badge.other{background:#f3f4f6;color:#374151}
-.pe-wf-name{min-width:0;color:#1f2937;font-weight:600;overflow-wrap:anywhere}
-.pe-wf-name small{font-weight:500;color:#6b7280;font-size:11px;margin-right:3px}
+.pe-wf{display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:6px 0 2px;font-size:12px;line-height:1.3}
+.pe-wf-row{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;border-radius:999px;background:rgba(255,255,255,.82);border:1px solid rgba(0,0,0,.1);white-space:nowrap}
+.pe-wf-row.current{background:#fff;border-color:#0b6bcb;box-shadow:0 0 0 1px #0b6bcb}
+.pe-wf-stage{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:#6b7280}
+.pe-wf-row.done .pe-wf-stage{background:#16a34a}
+.pe-wf-row.waiting .pe-wf-stage{background:#d97706}
+.pe-wf-row.assigned .pe-wf-stage{background:#2563eb}
+.pe-wf-row.working .pe-wf-stage{background:#4f46e5}
+.pe-wf-name{color:#1f2937;font-weight:600}
+.pe-wf-state{color:#6b7280;font-size:11px;font-weight:500}
+.pe-wf-sep{color:rgba(0,0,0,.35);font-weight:700;padding:0 1px}
 .pe-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;padding:3px 10px;border-radius:999px;border:1px solid #d1d5db;background:rgba(255,255,255,.85);color:#374151;font-size:12px;font-weight:600;white-space:nowrap}
 .pe-pill b{font-weight:700}
 .pe-pill i{width:8px;height:8px;border-radius:50%;display:inline-block;background:#9ca3af}
@@ -874,54 +871,49 @@ function parseActivity(text) {
   return { state: "other", who: t };
 }
 
-const ACTIVITY_BADGES = {
-  done: "✓ Done",
-  waiting: "⏸ Waiting",
-  assigned: "● Assigned",
-  working: "▶ In progress",
-  other: "• Status",
-};
+const ACTIVITY_ICONS = { done: "✓", waiting: "⏸", assigned: "●", working: "▶", other: "•" };
+const ACTIVITY_WORDS = { waiting: "waiting", assigned: "assigned", working: "in progress" };
 
 /**
- * Adds one stage to the tile's Workflow box (created on first use).
+ * Adds one stage to the tile's workflow line (created on first use):
+ * a pill per stage, colored by its status, e.g. [AS ✓] Ana.
  */
 function appendInfo(label, value, className, title, container) {
   injectQueueStyles();
   let box = container.querySelector(":scope > .task-row > .pe-wf");
   if (!box) {
-    // Same wrapper the portal's own rows use, so the box sits on its own
-    // line under the tile's columns.
+    // Same wrapper the portal's own rows use, so the line sits under the
+    // tile's columns.
     const wrap = document.createElement("div");
     wrap.className = `task-row ${className || "quaternary"}`;
     box = document.createElement("div");
     box.className = "pe-wf";
-    const heading = document.createElement("div");
-    heading.className = "pe-wf-title";
-    heading.textContent = "Workflow";
-    box.append(heading);
     wrap.append(box);
     container.appendChild(wrap);
+  } else if (box.childElementCount) {
+    const sep = document.createElement("span");
+    sep.className = "pe-wf-sep";
+    sep.textContent = "›";
+    box.append(sep);
   }
-  const { state, who, prefix } = parseActivity(value);
-  const row = document.createElement("div");
-  row.className = `pe-wf-row${container.dataset.peStage === title ? " current" : ""}`;
+  const { state, who } = parseActivity(value);
+  const row = document.createElement("span");
+  row.className = `pe-wf-row ${state}${container.dataset.peStage === title ? " current" : ""}`;
   row.title = `${title}: ${String(value || "").trim()}`;
 
   const stage = document.createElement("span");
   stage.className = "pe-wf-stage";
-  stage.textContent = label.replace(/:$/, "");
-  const badge = document.createElement("span");
-  badge.className = `pe-wf-badge ${state}`;
-  badge.textContent = ACTIVITY_BADGES[state];
+  stage.textContent = `${label.replace(/:$/, "")} ${ACTIVITY_ICONS[state]}`;
   const name = document.createElement("span");
   name.className = "pe-wf-name";
-  if (prefix) {
-    const small = document.createElement("small");
-    small.textContent = prefix;
-    name.append(small);
+  name.textContent = who;
+  row.append(stage, name);
+  if (ACTIVITY_WORDS[state]) {
+    const word = document.createElement("span");
+    word.className = "pe-wf-state";
+    word.textContent = ACTIVITY_WORDS[state];
+    row.append(word);
   }
-  name.append(who);
-  row.append(stage, badge, name);
   box.append(row);
 }
 

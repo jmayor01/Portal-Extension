@@ -116,7 +116,7 @@ async function signOut() {
 // 200 even for an unknown address (so it can't be used to probe which emails
 // exist). The admin panel is an extension page with no website behind it, so
 // the emailed link's redirect has nowhere useful to go; instead the user
-// pastes the link into the panel (see redeemResetLink).
+// types the email's code (or pastes its link) into the panel (redeemResetCode).
 async function sendPasswordRecovery(email) {
   const response = await fetch(`${AUTH_URL}/recover`, {
     method: "POST",
@@ -135,12 +135,12 @@ async function sendPasswordRecovery(email) {
 //  - an error landing page: ...#error=...&error_description=...
 function parseResetLink(text) {
   const raw = String(text || "").trim();
-  if (!raw) throw new Error("Paste the reset link from the email.");
+  if (!raw) throw new Error("Enter the code from the email.");
   let url;
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("That doesn't look like a link. Copy the whole link from the email.");
+    throw new Error("Enter the code from the email (numbers only), or paste the whole reset link.");
   }
   const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
   if (hash.get("error") || hash.get("error_description")) {
@@ -162,22 +162,36 @@ function parseResetLink(text) {
   throw new Error("That link has no reset code in it. Copy the whole link from the email.");
 }
 
-// Turns a pasted reset link into a short-lived session for that account.
-async function redeemResetLink(text) {
-  const parsed = parseResetLink(text);
-  if (parsed.accessToken) return parsed.accessToken;
+// Turns the email's code (needs {{ .Token }} in the Reset Password email
+// template) or a pasted reset link into a short-lived session.
+async function redeemResetCode(text, email) {
+  const raw = String(text || "").trim();
+  const code = raw.replace(/\s+/g, "");
+  let body;
+  if (/^\d{6,10}$/.test(code)) {
+    if (!email) throw new Error("Enter your email.");
+    body = { type: "recovery", email, token: code };
+  } else if (/^\d+$/.test(code)) {
+    throw new Error("The code is 6 or more digits. Check the email and try again.");
+  } else {
+    const parsed = parseResetLink(raw);
+    if (parsed.accessToken) return parsed.accessToken;
+    body = { type: "recovery", token_hash: parsed.tokenHash };
+  }
   const response = await fetch(`${AUTH_URL}/verify`, {
     method: "POST",
     headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ type: "recovery", token_hash: parsed.tokenHash }),
+    body: JSON.stringify(body),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) {
     const why = data.error_description || data.msg || data.message || `HTTP ${response.status}`;
     throw new Error(
       /expired|invalid/i.test(why)
-        ? "This reset link has expired or was already used. Send a new one and try again."
-        : `Couldn't use the reset link: ${why}`,
+        ? (body.token
+          ? "That code is wrong, expired or already used. Check it, or send a new one."
+          : "This reset link has expired or was already used. Send a new one and try again.")
+        : `Couldn't use the reset code: ${why}`,
     );
   }
   return data.access_token;
@@ -185,8 +199,8 @@ async function redeemResetLink(text) {
 
 // Sets a new password with the session from a reset link, then ends that
 // session; the user signs in normally afterwards. Returns the account email.
-async function resetPasswordWithLink(linkText, newPassword) {
-  const token = await redeemResetLink(linkText);
+async function resetPasswordWithCode(codeText, email, newPassword) {
+  const token = await redeemResetCode(codeText, email);
   const response = await fetch(`${AUTH_URL}/user`, {
     method: "PUT",
     headers: {
@@ -382,6 +396,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const resetForm = document.getElementById("reset-form");
   const resetSent = document.getElementById("reset-sent");
   const resetLink = document.getElementById("reset-link");
+  const resetEmail = document.getElementById("reset-email");
   const resetPass = document.getElementById("reset-pass");
   const resetPass2 = document.getElementById("reset-pass2");
   const resetBtn = document.getElementById("reset-btn");
@@ -522,7 +537,7 @@ document.addEventListener("DOMContentLoaded", () => {
       recoverBtn.disabled = true;
       try {
         await sendPasswordRecovery(email);
-        showResetForm(`If an account exists for ${email}, a reset email is on its way.`);
+        showResetForm(`If an account exists for ${email}, a reset code is on its way. Check your email.`, email);
       } catch (err) {
         recoverMsg.textContent = err.message;
       } finally {
@@ -532,8 +547,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // --- Set a new password from a pasted reset link ---
-  function showResetForm(sentNote) {
+  function showResetForm(sentNote, email) {
     if (!resetForm) return;
+    resetEmail.value = email || recoverEmail.value.trim() || emailInput.value.trim();
     loginForm.classList.add("hidden");
     recoverForm.classList.add("hidden");
     resetForm.classList.remove("hidden");
@@ -541,7 +557,7 @@ document.addEventListener("DOMContentLoaded", () => {
     resetSent.classList.toggle("hidden", !sentNote);
     resetMsg.textContent = "";
     resetMsg.classList.remove("ok");
-    resetLink.focus();
+    (resetEmail.value ? resetLink : resetEmail).focus();
   }
   if (haveLink) haveLink.addEventListener("click", () => showResetForm(""));
   if (resetBack) resetBack.addEventListener("click", () => {
@@ -558,7 +574,7 @@ document.addEventListener("DOMContentLoaded", () => {
       resetBtn.disabled = true;
       resetMsg.textContent = "Setting your new password…";
       try {
-        const email = await resetPasswordWithLink(resetLink.value, np);
+        const email = (await resetPasswordWithCode(resetLink.value, resetEmail.value.trim(), np)) || resetEmail.value.trim();
         resetForm.reset();
         resetForm.classList.add("hidden");
         showRecoverForm(false);

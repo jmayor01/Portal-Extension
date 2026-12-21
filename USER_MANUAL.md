@@ -125,6 +125,8 @@ If you've been given admin access, open the **🔐 Admin Panel** button at the b
 - **To give someone access:** paste the fingerprint they emailed you, optionally type their name, and click **Add Fingerprint**. They can activate right away; everyone else's extension picks up the change within about 5 minutes.
 - **To revoke access:** click **Remove** next to their fingerprint. They lose access within about 5 minutes.
 
-**Forgot your password?** On the sign-in screen click **Forgot password?**, enter your email and click **Send reset link**. In the email, right-click **Reset password**, choose **Copy link address**, paste it into the panel, and type your new password twice. (If you already clicked the link and landed on a page that won't load, copy that page's address instead.) Then sign in with the new password. A reset link works once and expires after a while; send a new one if it says it has expired.
+**Forgot your password?** On the sign-in screen click **Forgot password?**, enter your email and click **Send reset code**. Type the code from the email into the panel, choose your new password (twice) and click **Set new password**, then sign in with it. The code works once and expires after a while; send a new one if it says it has expired. If the email has a **Reset password** link instead of a code, right-click it, choose **Copy link address** and paste the link into the code box.
+
+*Setup (once, by whoever manages the Supabase project):* for the email to contain a code, open Supabase → **Authentication → Emails → Reset password** and replace the message body with `supabase/email-templates/reset-password.html` (it adds `{{ .Token }}`).
 
 Changes are saved online, so there's nothing to commit or push. Admin accounts are created by whoever manages the Supabase project (see `supabase/setup.sql`).

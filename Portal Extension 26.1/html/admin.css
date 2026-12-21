@@ -243,9 +243,9 @@ textarea.inline-input.codes-edit { width: 100%; min-width: 220px; resize: vertic
 .link-inline:hover { text-decoration: underline; }
 .form-error.ok { color: var(--success); }
 .recover-intro { margin: 0 0 18px; }
-.recover-steps { margin: 0 0 10px; padding-left: 20px; font-size: 13px; line-height: 1.5; }
-.recover-steps li { margin-bottom: 4px; }
-.recover-hint { margin: 0 0 16px; font-size: 12px; }
+.recover-hint { margin: -6px 0 16px; font-size: 12px; }
+.code-input { letter-spacing: .25em; font-variant-numeric: tabular-nums; }
+.code-input:placeholder-shown { letter-spacing: .25em; }
 #reset-sent { margin: 0 0 12px; min-height: 0; }
 
 /* ---------------- Modal ---------------- */

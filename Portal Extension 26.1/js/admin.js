@@ -127,7 +127,16 @@ async function sendPasswordRecovery(email) {
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.error_description || data.msg || data.message || `Could not send the reset email (HTTP ${response.status}).`);
+    const why = data.error_description || data.msg || data.message || "";
+    if (/only request this after/i.test(why)) {
+      throw new Error(`${why.replace(/\.$/, "")}. A reset email was just sent; check your inbox first.`);
+    }
+    if (response.status === 429 || /rate limit/i.test(why)) {
+      throw new Error(
+        "Too many reset emails were sent recently. Supabase's built-in email sender only allows a few per hour, so wait a while (up to an hour) and try again. If a reset email already arrived, you can still use its link.",
+      );
+    }
+    throw new Error(why || `Could not send the reset email (HTTP ${response.status}).`);
   }
 }
 

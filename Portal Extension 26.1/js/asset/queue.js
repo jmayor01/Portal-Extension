@@ -273,7 +273,7 @@ function buildTaskTypeMap(list, overrides, isSgp) {
     ids.forEach((rawId) => {
       const id = String(rawId);
       if (!id) return;
-      map[id] = { id, color, label, count: 0 };
+      map[id] = { id, key: task.key, color, label, count: 0 };
     });
   });
   return map;
@@ -306,7 +306,7 @@ function updatePageTitle() {
  * Loads the task-type map and counts the task tiles on the page. Shared by
  * Color Coded Task and Filter by Task Type, so either works on its own.
  */
-async function loadTaskTypeCounts() {
+async function loadTaskTypeMap() {
   const data = await getStorageData(["taskTypesList", "taskColorOverrides"]);
   const list =
     Array.isArray(data.taskTypesList) && data.taskTypesList.length
@@ -317,7 +317,11 @@ async function loadTaskTypeCounts() {
   // The "sgp" site (Admin Panel, Portal Sites) uses its own task-type IDs.
   await PortalSites.ready;
   const isSgp = PortalSites.current()?.key === "sgp";
-  const map = buildTaskTypeMap(list, data.taskColorOverrides || {}, isSgp);
+  return { map: buildTaskTypeMap(list, data.taskColorOverrides || {}, isSgp), isSgp };
+}
+
+async function loadTaskTypeCounts() {
+  const { map } = await loadTaskTypeMap();
   const tiles = Array.from(
     document.getElementsByClassName("task-tile task-tile-js"),
   );
@@ -388,6 +392,7 @@ function injectQueueStyles() {
 .pe-wf-row.assigned .pe-wf-ico{color:#2563eb}
 .pe-wf-row.working .pe-wf-ico{color:#4f46e5}
 .pe-wf-name{color:#1f2937;font-weight:600}
+.pe-wf-row.open .pe-wf-name{color:#6b7280;font-weight:500;font-style:italic}
 .pe-wf-state{color:#6b7280;font-size:11px;font-weight:500}
 .pe-wf-sep{color:rgba(0,0,0,.35);font-weight:700;padding:0 1px}
 .pe-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;padding:3px 10px;border-radius:999px;border:1px solid #d1d5db;background:rgba(255,255,255,.85);color:#374151;font-size:12px;font-weight:600;white-space:nowrap}
@@ -625,13 +630,14 @@ async function testersCheckbox() {
   if (!data.testersCheckboxEnabled || !isQueuePage()) return;
 
   try {
+    const typeInfo = await loadTaskTypeMap();
     const taskTiles = document.getElementsByClassName("task-tile task-tile-js");
 
     Array.from(taskTiles).forEach((tile) => {
       const taskTypeId = tile.getAttribute("data-task-type-id");
       const scanId = tile.getAttribute("data-scan-id");
 
-      processTaskTile(tile, taskTypeId, scanId);
+      processTaskTile(tile, taskTypeId, scanId, typeInfo);
     });
   } catch (error) {
     console.error("Error in testersCheckbox:", error);
@@ -641,7 +647,42 @@ async function testersCheckbox() {
 /**
  * Processes a single task tile based on task type
  */
-function processTaskTile(tile, taskTypeId, scanId) {
+// Which tile handler each task type uses, by its key in the task-type list
+// (js/task-types.js / Admin Panel). Going by key, not by ID, keeps this
+// working on portals whose task-type IDs differ (e.g. the "sgp" site).
+const TESTER_HANDLERS = {
+  da: handleDAQuality,
+  review: handleReview,
+  prep: handlePrep,
+  monitor: handleMonitor,
+  auth: handleWorkflowTasks,
+  business: handleWorkflowTasks,
+  access: handleWorkflowTasks,
+  input: handleWorkflowTasks,
+  qa1: handleQA1,
+  qa2: handleWorkflowTasks,
+};
+
+// The stage a tile's own task is for, highlighted in its workflow line.
+const OWN_STAGE = {
+  auth: "Authentication and Session",
+  business: "Business Logic",
+  access: "Access Control",
+  input: "Input Validation",
+  qa1: "Quality 1",
+  qa2: "Quality 2",
+};
+
+// The standard portal's IDs, used only if the task-type list lacks an ID.
+const STANDARD_TASK_KEYS = {
+  "88": "da", "6": "review", "64": "prep", "4": "monitor", "84": "auth",
+  "85": "business", "12": "access", "13": "input", "5": "qa1", "14": "qa2",
+};
+
+/**
+ * Processes a single task tile based on task type
+ */
+function processTaskTile(tile, taskTypeId, scanId, typeInfo = {}) {
   const infoContainer = tile.getElementsByClassName("task-tile-info-container")[0];
   const statloc = tile.querySelector(
     "div.task-tile-info-container > div.task-col.primary > div.task-tile-name"
@@ -652,31 +693,15 @@ function processTaskTile(tile, taskTypeId, scanId) {
     return;
   }
 
-  const taskTypeHandlers = {
-    "88": handleDAQuality,
-    "6": handleReview,
-    "64": handlePrep,
-    "4": handleMonitor,
-    "84": handleAS,
-    "85": handleBL,
-    "12": handleAC,
-    "13": handleIV,
-    "5": handleQA1,
-    "14": handleQA2,
-  };
+  const id = String(taskTypeId);
+  const key =
+    typeInfo.map?.[id]?.key ||
+    (typeInfo.isSgp ? null : STANDARD_TASK_KEYS[id]);
+  if (!key) return;
 
-  // The stage this tile's own task is for, highlighted in the Workflow box.
-  const ownStage = {
-    "84": "Authentication and Session",
-    "85": "Business Logic",
-    "12": "Access Control",
-    "13": "Input Validation",
-    "5": "Quality 1",
-    "14": "Quality 2",
-  }[taskTypeId];
-  if (ownStage) infoContainer.dataset.peStage = ownStage;
+  if (OWN_STAGE[key]) infoContainer.dataset.peStage = OWN_STAGE[key];
 
-  const handler = taskTypeHandlers[taskTypeId];
+  const handler = TESTER_HANDLERS[key];
   if (handler) {
     handler(scanId, infoContainer, statloc);
   }
@@ -770,25 +795,6 @@ function handleConnectStatus(scanId, statloc, callback = null) {
 }
 
 /**
- * Handlers for AS, BL, AC, IV tasks - all use same logic
- */
-function handleAS(scanId, infoContainer, statloc) {
-  handleWorkflowTasks(scanId, infoContainer);
-}
-
-function handleBL(scanId, infoContainer, statloc) {
-  handleWorkflowTasks(scanId, infoContainer);
-}
-
-function handleAC(scanId, infoContainer, statloc) {
-  handleWorkflowTasks(scanId, infoContainer);
-}
-
-function handleIV(scanId, infoContainer, statloc) {
-  handleWorkflowTasks(scanId, infoContainer);
-}
-
-/**
  * Common handler for workflow tasks (AS, BL, AC, IV)
  */
 function handleWorkflowTasks(scanId, infoContainer) {
@@ -842,13 +848,6 @@ function handleQA1(scanId, infoContainer, statloc) {
 }
 
 /**
- * Handler for QA2 tasks (14)
- */
-function handleQA2(scanId, infoContainer, statloc) {
-  handleWorkflowTasks(scanId, infoContainer);
-}
-
-/**
  * Extracts tester information from workflow panel rows
  */
 function extractTesterInfo(divElements, targetStages) {
@@ -872,6 +871,8 @@ function parseActivity(text) {
   const t = String(text || "").trim();
   let m;
   if (/^(activity completed|automated scan)$/i.test(t)) return { state: "done", who: "Automated scan" };
+  if (/^available\.?$/i.test(t)) return { state: "open", who: "Available" };
+  if (/not assigned/i.test(t)) return { state: "open", who: "Not assigned yet" };
   if ((m = t.match(/^(.+?) completed this activity\.?$/i))) return { state: "done", who: m[1] };
   if ((m = t.match(/^waiting (?:until|for) (.+?) (?:to )?continues? work(?:ing)? on this/i))) return { state: "waiting", who: m[1], prefix: "on" };
   if ((m = t.match(/^assigned to (.+?)\.?$/i))) return { state: "assigned", who: m[1] };
@@ -919,7 +920,7 @@ function stageColor(colors, title, label) {
   return near ? colors[near] : null;
 }
 
-const ACTIVITY_ICONS = { done: "✓", waiting: "⏸", assigned: "●", working: "▶", other: "•" };
+const ACTIVITY_ICONS = { done: "✓", waiting: "⏸", assigned: "●", working: "▶", open: "○", other: "•" };
 const ACTIVITY_WORDS = { waiting: "waiting", assigned: "assigned", working: "in progress" };
 
 /**

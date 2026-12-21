@@ -391,6 +391,19 @@ function injectQueueStyles() {
 .pe-wf-sep{color:rgba(0,0,0,.35);font-weight:700;padding:0 1px}
 .pe-pill{display:inline-flex;align-items:center;gap:6px;margin-top:5px;padding:3px 10px;border-radius:999px;border:1px solid #d1d5db;background:rgba(255,255,255,.85);color:#374151;font-size:12px;font-weight:600;white-space:nowrap}
 .pe-pill b{font-weight:700}
+.pe-sla{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:4px;max-width:190px}
+.pe-sla-bar{position:relative;width:150px;height:6px;border-radius:999px;background:rgba(0,0,0,.12);overflow:hidden}
+.pe-sla-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:#16a34a}
+.pe-sla.near .pe-sla-bar i{background:#f59e0b}
+.pe-sla.over .pe-sla-bar i{background:#dc2626}
+.pe-sla-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;border:1px solid transparent}
+.pe-sla.near .pe-sla-badge{background:#fef3c7;color:#92400e;border-color:#fcd34d}
+.pe-sla.over .pe-sla-badge{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.pe-sla.prio .pe-sla-badge{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.pe-sla.over .pe-sla-badge::before,.pe-sla.prio .pe-sla-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:#dc2626;animation:pe-sla-pulse 1.6s ease-in-out infinite}
+@keyframes pe-sla-pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.task-tile.pe-sla-over{box-shadow:inset 0 0 0 2px #dc2626}
+.task-tile.pe-sla-near{box-shadow:inset 0 0 0 2px #f59e0b}
 .pe-pill i{width:8px;height:8px;border-radius:50%;display:inline-block;background:#9ca3af}
 .pe-pill.alert{background:#fde2e7;border-color:#f5b5c3;color:#b4123c}
 .pe-pill.alert i{background:#e11d48}
@@ -1053,29 +1066,84 @@ async function blackout() {
 // PRIORITY SCAN HIGHLIGHT
 // ============================================================================
 
+// Minutes in an elapsed time like "2d 1h 16m" (null if none of d/h/m).
+function parseElapsedMinutes(text) {
+  const t = String(text || "");
+  const d = /(\d+)\s*d/i.exec(t), h = /(\d+)\s*h/i.exec(t), m = /(\d+)\s*m/i.exec(t);
+  if (!d && !h && !m) return null;
+  return (d ? +d[1] * 1440 : 0) + (h ? +h[1] * 60 : 0) + (m ? +m[1] : 0);
+}
+
+// 1600 -> "1d 2h 40m", 75 -> "1h 15m", 5 -> "5m".
+function formatMinutes(total) {
+  const n = Math.max(0, Math.round(total));
+  const d = Math.floor(n / 1440), h = Math.floor((n % 1440) / 60), m = n % 60;
+  if (d) return h ? `${d}d ${h}h` : `${d}d`;
+  if (h) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+// A task counts as nearing its SLA in its last day.
+const SLA_NEAR_MINUTES = 24 * 60;
+
 /**
- * Highlights priority scans nearing SLA
+ * Priority Scan / Nearing SLA Highlight: compares each task's elapsed time
+ * with its SLA (days) and shows a progress bar, plus "Due in …" when the
+ * last day has started and "Overdue by …" once it has run out.
  */
 async function prioCheckbox() {
   const data = await getStorageData(["prioCheckboxEnabled"]);
   if (!data.prioCheckboxEnabled || !isQueuePage()) return;
 
   try {
-    const slaElements = document.getElementsByClassName("sla-elapsed-time");
-    const dayPattern = /[^0-1]d/g;
-    const hourPattern = /[^0]h/g;
+    injectQueueStyles();
+    document.querySelectorAll(".sla-elapsed-time").forEach((el) => {
+      const tile = el.closest(".task-tile");
+      const holder = el.closest(".task-tile-elapsed") || el.parentElement;
+      if (!holder || holder.querySelector(":scope > .pe-sla")) return;
 
-    Array.from(slaElements).forEach((slaElement) => {
-      const text = slaElement.innerText;
-      if (dayPattern.test(text) && hourPattern.test(text)) {
-        const label = document.createElement("span");
-        label.className = "label label-danger";
-        label.style.cssText = "font-weight: bold; color: #AA4A44;";
-        label.innerText = "Prioritized";
+      const elapsed = parseElapsedMinutes(el.textContent);
+      if (elapsed === null) return;
+      const slaText = tile?.querySelector(".task-tile-new-sla .value, .task-tile-sla .value")?.textContent;
+      const slaDays = parseFloat(slaText);
 
-        slaElement.insertAdjacentElement("afterend", label);
-        slaElement.insertAdjacentHTML("afterend", "&nbsp;");
+      const box = document.createElement("div");
+      box.className = "pe-sla";
+      const badge = document.createElement("span");
+      badge.className = "pe-sla-badge";
+
+      if (!(slaDays > 0)) {
+        // No SLA on the tile: keep the old rule (2+ days and some hours).
+        if (elapsed < 2 * 1440 + 60) return;
+        box.classList.add("prio");
+        badge.textContent = "Prioritized";
+        box.append(badge);
+        holder.append(box);
+        return;
       }
+
+      const slaMin = slaDays * 1440;
+      const left = slaMin - elapsed;
+      const pct = Math.min(100, Math.max(0, (elapsed / slaMin) * 100));
+      const level = left <= 0 ? "over" : left <= SLA_NEAR_MINUTES ? "near" : "ok";
+      box.classList.add(level);
+      box.title = `${Math.round((elapsed / slaMin) * 100)}% of the ${slaDays}-day SLA used`;
+
+      const bar = document.createElement("div");
+      bar.className = "pe-sla-bar";
+      const fill = document.createElement("i");
+      fill.style.width = `${pct}%`;
+      bar.append(fill);
+      box.append(bar);
+
+      if (level !== "ok") {
+        badge.textContent = level === "over"
+          ? `Overdue by ${formatMinutes(-left)}`
+          : `Due in ${formatMinutes(left)}`;
+        box.append(badge);
+        tile?.classList.add(level === "over" ? "pe-sla-over" : "pe-sla-near");
+      }
+      holder.append(box);
     });
   } catch (error) {
     console.error("Error in prioCheckbox:", error);

@@ -114,8 +114,9 @@ async function signOut() {
 
 // Send a password-reset email via Supabase Auth. The public endpoint responds
 // 200 even for an unknown address (so it can't be used to probe which emails
-// exist). The emailed link opens in the user's browser and lands on the
-// Supabase project's configured redirect page, where they set a new password.
+// exist). The admin panel is an extension page with no website behind it, so
+// the emailed link's redirect has nowhere useful to go; instead the user
+// pastes the link into the panel (see redeemResetLink).
 async function sendPasswordRecovery(email) {
   const response = await fetch(`${AUTH_URL}/recover`, {
     method: "POST",
@@ -126,6 +127,88 @@ async function sendPasswordRecovery(email) {
     const data = await response.json().catch(() => ({}));
     throw new Error(data.error_description || data.msg || data.message || `Could not send the reset email (HTTP ${response.status}).`);
   }
+}
+
+// Reads a pasted reset link. Accepts:
+//  - the emailed link: .../auth/v1/verify?token=<hash>&type=recovery&...
+//  - the page it lands on after being opened: ...#access_token=...&type=recovery
+//  - an error landing page: ...#error=...&error_description=...
+function parseResetLink(text) {
+  const raw = String(text || "").trim();
+  if (!raw) throw new Error("Paste the reset link from the email.");
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error("That doesn't look like a link. Copy the whole link from the email.");
+  }
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ""));
+  if (hash.get("error") || hash.get("error_description")) {
+    const why = (hash.get("error_description") || hash.get("error")).replace(/\+/g, " ");
+    throw new Error(`${why}. Send a new reset link and try again.`);
+  }
+  if (hash.get("access_token")) {
+    if (hash.get("type") && hash.get("type") !== "recovery") {
+      throw new Error("That isn't a password reset link.");
+    }
+    return { accessToken: hash.get("access_token") };
+  }
+  const token = url.searchParams.get("token");
+  if (token) {
+    const type = url.searchParams.get("type");
+    if (type && type !== "recovery") throw new Error("That isn't a password reset link.");
+    return { tokenHash: token };
+  }
+  throw new Error("That link has no reset code in it. Copy the whole link from the email.");
+}
+
+// Turns a pasted reset link into a short-lived session for that account.
+async function redeemResetLink(text) {
+  const parsed = parseResetLink(text);
+  if (parsed.accessToken) return parsed.accessToken;
+  const response = await fetch(`${AUTH_URL}/verify`, {
+    method: "POST",
+    headers: { apikey: SUPABASE_PUBLISHABLE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ type: "recovery", token_hash: parsed.tokenHash }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    const why = data.error_description || data.msg || data.message || `HTTP ${response.status}`;
+    throw new Error(
+      /expired|invalid/i.test(why)
+        ? "This reset link has expired or was already used. Send a new one and try again."
+        : `Couldn't use the reset link: ${why}`,
+    );
+  }
+  return data.access_token;
+}
+
+// Sets a new password with the session from a reset link, then ends that
+// session; the user signs in normally afterwards. Returns the account email.
+async function resetPasswordWithLink(linkText, newPassword) {
+  const token = await redeemResetLink(linkText);
+  const response = await fetch(`${AUTH_URL}/user`, {
+    method: "PUT",
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ password: newPassword }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error_description || data.msg || data.message || `Couldn't set the new password (HTTP ${response.status}).`);
+  }
+  try {
+    await fetch(`${AUTH_URL}/logout?scope=local`, {
+      method: "POST",
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // The short-lived session expires on its own.
+  }
+  return data.email || data.user?.email || "";
 }
 
 // Change the signed-in user's password. Needs a valid session; Supabase keeps
@@ -295,6 +378,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const recoverBtn = document.getElementById("recover-btn");
   const recoverBack = document.getElementById("recover-back");
   const recoverMsg = document.getElementById("recover-msg");
+  const haveLink = document.getElementById("have-link");
+  const resetForm = document.getElementById("reset-form");
+  const resetSent = document.getElementById("reset-sent");
+  const resetLink = document.getElementById("reset-link");
+  const resetPass = document.getElementById("reset-pass");
+  const resetPass2 = document.getElementById("reset-pass2");
+  const resetBtn = document.getElementById("reset-btn");
+  const resetBack = document.getElementById("reset-back");
+  const resetMsg = document.getElementById("reset-msg");
   const changePwBtn = document.getElementById("change-pw-btn");
   const cpwModal = document.getElementById("change-pw-modal");
   const cpwCurrent = document.getElementById("cpw-current");
@@ -332,7 +424,9 @@ document.addEventListener("DOMContentLoaded", () => {
     appSection.classList.add("hidden");
     loginSection.classList.remove("hidden");
     if (recoverForm) recoverForm.classList.add("hidden");
+    if (resetForm) resetForm.classList.add("hidden");
     if (loginForm) loginForm.classList.remove("hidden");
+    loginError.classList.remove("ok");
     loginError.textContent = message;
   }
 
@@ -370,6 +464,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- Login / Logout ---
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    loginError.classList.remove("ok");
     const email = emailInput.value.trim();
     const password = passInput.value;
     if (!email || !password) {
@@ -408,6 +503,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function showRecoverForm(show) {
     loginForm.classList.toggle("hidden", show);
     recoverForm.classList.toggle("hidden", !show);
+    if (resetForm) resetForm.classList.add("hidden");
     recoverMsg.textContent = "";
     recoverMsg.classList.remove("ok");
     if (show) { recoverEmail.value = emailInput.value.trim(); recoverEmail.focus(); }
@@ -426,12 +522,54 @@ document.addEventListener("DOMContentLoaded", () => {
       recoverBtn.disabled = true;
       try {
         await sendPasswordRecovery(email);
-        recoverMsg.textContent = "If an account exists for that email, a reset link is on its way. Open it in your browser to set a new password.";
-        recoverMsg.classList.add("ok");
+        showResetForm(`If an account exists for ${email}, a reset email is on its way.`);
       } catch (err) {
         recoverMsg.textContent = err.message;
       } finally {
         recoverBtn.disabled = false;
+      }
+    });
+  }
+
+  // --- Set a new password from a pasted reset link ---
+  function showResetForm(sentNote) {
+    if (!resetForm) return;
+    loginForm.classList.add("hidden");
+    recoverForm.classList.add("hidden");
+    resetForm.classList.remove("hidden");
+    resetSent.textContent = sentNote || "";
+    resetSent.classList.toggle("hidden", !sentNote);
+    resetMsg.textContent = "";
+    resetMsg.classList.remove("ok");
+    resetLink.focus();
+  }
+  if (haveLink) haveLink.addEventListener("click", () => showResetForm(""));
+  if (resetBack) resetBack.addEventListener("click", () => {
+    resetForm.classList.add("hidden");
+    showRecoverForm(false);
+  });
+  if (resetForm) {
+    resetForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      resetMsg.classList.remove("ok");
+      const np = resetPass.value;
+      if (np.length < 8) { resetMsg.textContent = "New password must be at least 8 characters."; return; }
+      if (np !== resetPass2.value) { resetMsg.textContent = "The two passwords don't match."; return; }
+      resetBtn.disabled = true;
+      resetMsg.textContent = "Setting your new password…";
+      try {
+        const email = await resetPasswordWithLink(resetLink.value, np);
+        resetForm.reset();
+        resetForm.classList.add("hidden");
+        showRecoverForm(false);
+        if (email) emailInput.value = email;
+        loginError.textContent = "Password changed. Sign in with your new password.";
+        loginError.classList.add("ok");
+        document.getElementById("admin-pass").focus();
+      } catch (err) {
+        resetMsg.textContent = err.message;
+      } finally {
+        resetBtn.disabled = false;
       }
     });
   }

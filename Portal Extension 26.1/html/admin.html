@@ -42,8 +42,32 @@
                     <input type="email" id="recover-email" placeholder="you@example.com" required autocomplete="username">
                 </label>
                 <button type="submit" id="recover-btn" class="btn btn-primary btn-block">Send reset link</button>
+                <button type="button" id="have-link" class="link-inline">I already have a reset link</button>
                 <button type="button" id="recover-back" class="link-inline">Back to sign in</button>
                 <p id="recover-msg" class="form-error"></p>
+            </form>
+            <form id="reset-form" class="hidden" autocomplete="off">
+                <p id="reset-sent" class="form-error ok hidden"></p>
+                <ol class="muted recover-steps">
+                    <li>In the reset email, <b>right-click &ldquo;Reset password&rdquo;</b> and choose <b>Copy link address</b>. You don&rsquo;t need to open it.</li>
+                    <li>Paste it below and choose your new password.</li>
+                </ol>
+                <p class="muted recover-hint">Already clicked it and got a page that won&rsquo;t load? Copy that page&rsquo;s address from the address bar and paste it instead.</p>
+                <label class="field">
+                    <span>Reset link</span>
+                    <input type="text" id="reset-link" placeholder="Paste the link from the email" required spellcheck="false" autocomplete="off">
+                </label>
+                <label class="field">
+                    <span>New password</span>
+                    <input type="password" id="reset-pass" placeholder="At least 8 characters" required autocomplete="new-password">
+                </label>
+                <label class="field">
+                    <span>Confirm new password</span>
+                    <input type="password" id="reset-pass2" placeholder="Type it again" required autocomplete="new-password">
+                </label>
+                <button type="submit" id="reset-btn" class="btn btn-primary btn-block">Set new password</button>
+                <button type="button" id="reset-back" class="link-inline">Back to sign in</button>
+                <p id="reset-msg" class="form-error"></p>
             </form>
         </div>
     </div>

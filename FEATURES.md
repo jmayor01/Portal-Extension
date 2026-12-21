@@ -81,8 +81,8 @@ Username, Shift, Full Name, Email, and a scan-file save location — used by the
 
 | Setting | What it does |
 |---|---|
-| **Display Portal Shortcuts** | Adds one tab per portal site (Admin Panel, Portal Sites) above the task list for quickly switching regions, each showing a live badge with that region's pending task count (color-coded: gray = 0, yellow = under 10, red = 10+). Also adds a Scanner Farm shortcut tab when available. |
-| **Filter by Assessment Type** | Adds "All / Dynamic (n) / DAST (n)" buttons above the task list to filter tiles by assessment type. |
+| **Display Portal Shortcuts** | Adds a rounded bar of region tabs (one per portal site in the Admin Panel, Portal Sites) above the task list; the current region is filled blue. Each tab shows a live count of pending tasks (gray = 0, yellow = under 10, red = 10 or more; "…" while loading), and hovering shows "N tasks waiting". A **Scanner Farm** button sits on the right. |
+| **Filter by Assessment Type** | Adds an "Assessment type" row of chips above the task list: **All** with the total, then one chip per Dynamic / DAST assessment type with its count. Click a chip to show only that type, click it again or **All** to show every task. It combines with **Filter by Task Type** (for example IV tasks on Dynamic+ Website Assessment scans only). |
 | **Filter by Task Type** | Adds a row of rounded chips next to "My Assigned Tasks": an **All** chip with the total, then one chip per task type on the page in that type's color with its count. Click a chip to show only that type (the other chips fade and the selected one gets a blue ring); click it again or **All** to show every task. Works with or without Color Coded Task. |
 | **Color Coded Task** | Colors each task tile's background based on its task type, using the colors set in the popup's Task Color Picker. Also scrolls the browser tab title to show the total task count. |
 | **Priority Scan / Nearing SLA Highlight** | Adds a red "Prioritized" label next to any task whose elapsed SLA timer is 1+ days and any hours over (i.e. clearly overdue). |

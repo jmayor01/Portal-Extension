@@ -88,104 +88,112 @@ function getStorageData(keys) {
 // ============================================================================
 
 /**
- * Creates filter buttons for assessment types (Dynamic/DAST scans)
+ * Filter by Assessment Type: a row of chips ("All", then one per assessment
+ * type with its count) above the task list.
  */
 async function AssessmentTypeFilter() {
   const data = await getStorageData(["filterbyAt"]);
   if (!data.filterbyAt || !isQueuePage()) return;
 
   try {
-    const assessments = document.getElementsByClassName("task-tile-assessment");
     const counts = {};
-
-    // Collect assessment type counts
-    Array.from(assessments).forEach((assessment) => {
-      const span = assessment.getElementsByTagName("span")[1];
-      if (!span) return;
-
-      const text = span.innerText.trim();
-      if (text.startsWith("Dynamic") || text.includes("DAST")) {
-        counts[text] = (counts[text] || 0) + 1;
-      }
+    Array.from(
+      document.getElementsByClassName("task-tile task-tile-js"),
+    ).forEach((tile) => {
+      const text = tileAssessmentType(tile);
+      if (text) counts[text] = (counts[text] || 0) + 1;
     });
 
-    // Create filter container
-    const container = createFilterContainer(counts);
+    const anchor = document.getElementsByClassName("contextbar lower")[0];
+    if (!anchor) return;
+    injectQueueStyles();
+    document.querySelector(".pe-af")?.remove();
 
-    // Insert before contextbar
-    const section = document.getElementsByClassName("contextbar lower")[0];
-    if (section) {
-      section.parentNode.insertBefore(container, section);
-    }
+    const bar = document.createElement("div");
+    bar.className = "pe-af";
+    bar.setAttribute("role", "toolbar");
+    bar.setAttribute("aria-label", "Filter tasks by assessment type");
+    const label = document.createElement("span");
+    label.className = "pe-af-label";
+    label.textContent = "Assessment type";
+    bar.append(label);
+
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const chips = [];
+    const render = () => {
+      bar.classList.toggle("filtering", queueFilter.assessment !== null);
+      chips.forEach(({ value, chip }) => {
+        const on = value === queueFilter.assessment;
+        chip.classList.toggle("on", on);
+        chip.setAttribute("aria-pressed", String(on));
+      });
+    };
+    const add = (value, text, count) => {
+      const chip = makeQueueChip(text, count, null, true);
+      chip.title =
+        value === null
+          ? `Show all assessment types (${count})`
+          : `Show only ${text} (${count})`;
+      chip.addEventListener("click", () => {
+        queueFilter.assessment =
+          value === queueFilter.assessment ? null : value;
+        applyQueueFilters();
+        render();
+      });
+      chips.push({ value, chip });
+      bar.append(chip);
+    };
+    add(null, "All", total);
+    Object.entries(counts).forEach(([text, count]) => add(text, text, count));
+    render();
+    anchor.parentNode.insertBefore(bar, anchor);
   } catch (error) {
     console.error("Error in AssessmentTypeFilter:", error);
   }
 }
 
-/**
- * Creates the filter button container
- * @param {Object} counts - Assessment type counts
- * @returns {HTMLDivElement}
- */
-function createFilterContainer(counts) {
-  const container = document.createElement("div");
-  container.style.cssText = `
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    margin: 20px 0;
-  `;
-
-  // Add "All" button
-  const allButton = createFilterButton("All", () => filterTasks("all"));
-  container.appendChild(allButton);
-
-  // Add assessment type buttons
-  Object.entries(counts).forEach(([text, count]) => {
-    const btn = createFilterButton(`${text} (${count})`, () => filterTasks(text));
-    container.appendChild(btn);
-  });
-
-  return container;
+// The assessment type shown on a task tile (only Dynamic / DAST types).
+function tileAssessmentType(tile) {
+  const span = tile
+    .getElementsByClassName("task-tile-assessment")[0]
+    ?.getElementsByTagName("span")[1];
+  const text = span?.innerText.trim() || "";
+  return text.startsWith("Dynamic") || text.includes("DAST") ? text : "";
 }
 
-/**
- * Creates a single filter button
- * @param {string} label - Button label
- * @param {Function} onClick - Click handler
- * @returns {HTMLButtonElement}
- */
-function createFilterButton(label, onClick) {
-  const btn = document.createElement("button");
-  btn.innerText = label;
-  btn.style.cssText = `
-    padding: 8px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    background: #f8f8f8;
-    cursor: pointer;
-  `;
-  btn.onclick = onClick;
-  return btn;
+// Both filters (task type and assessment type) apply together.
+const queueFilter = { type: null, assessment: null };
+
+function applyQueueFilters() {
+  Array.from(
+    document.getElementsByClassName("task-tile task-tile-js"),
+  ).forEach((tile) => {
+    const typeOk =
+      queueFilter.type === null ||
+      tile.getAttribute("data-task-type-id") === queueFilter.type;
+    const assessmentOk =
+      queueFilter.assessment === null ||
+      tileAssessmentType(tile) === queueFilter.assessment;
+    tile.style.display = typeOk && assessmentOk ? "" : "none";
+  });
 }
 
-/**
- * Filters task tiles by assessment type
- * @param {string} keyword - Filter keyword or "all"
- */
-function filterTasks(keyword) {
-  const taskTiles = document.getElementsByClassName("task-tile task-tile-js");
-
-  Array.from(taskTiles).forEach((tile) => {
-    const assessmentEl = tile.getElementsByClassName("task-tile-assessment")[0];
-    const span = assessmentEl?.getElementsByTagName("span")[1];
-
-    if (!span) return;
-
-    const text = span.innerText.trim();
-    const shouldShow = keyword === "all" || text.includes(keyword);
-    tile.style.display = shouldShow ? "" : "none";
-  });
+// One rounded filter chip: label plus a count badge.
+function makeQueueChip(label, count, color, neutral) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = `pe-tf-chip${neutral ? " pe-tf-all" : ""}`;
+  if (color) {
+    chip.style.background = color;
+    chip.style.color = readableTextColor(color);
+  }
+  const text = document.createElement("span");
+  text.textContent = label;
+  const badge = document.createElement("span");
+  badge.className = "pe-tf-count";
+  badge.textContent = count;
+  chip.append(text, badge);
+  return chip;
 }
 
 // ============================================================================
@@ -334,7 +342,7 @@ function readableTextColor(hex) {
   return onDark >= onWhite ? "#1f2937" : "#ffffff";
 }
 
-function injectTaskFilterStyles() {
+function injectQueueStyles() {
   if (document.getElementById("pe-tf-style")) return;
   const style = document.createElement("style");
   style.id = "pe-tf-style";
@@ -352,6 +360,23 @@ function injectTaskFilterStyles() {
 .pe-tf-all.on{background:#1f2937;color:#fff;border-color:#1f2937}
 .pe-tf-all.on .pe-tf-count{background:rgba(255,255,255,.2);color:#fff}
 .pe-tf-empty{font-size:13px;font-weight:500;color:#6b7280;background:#f3f4f6;border-radius:999px;padding:7px 14px}
+.pe-af{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:14px 0 18px;font-family:inherit}
+.pe-af-label{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6b7280;margin-right:4px}
+.pe-af.filtering .pe-tf-chip:not(.on){opacity:.55}
+.pe-pt{position:relative;display:flex;justify-content:center;align-items:center;padding:14px 170px 6px;font-family:inherit}
+.pe-pt ul#myTab{display:inline-flex;flex-wrap:wrap;gap:4px;margin:0;padding:4px;list-style:none;background:#eef2f7;border:1px solid #dde3ec;border-radius:999px;box-shadow:inset 0 1px 2px rgba(0,0,0,.04)}
+.pe-pt ul#myTab li{margin:0;padding:0}
+.pe-pt a.pe-pt-tab{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 8px 0 16px;border-radius:999px;color:#374151;font-size:13px;font-weight:600;text-decoration:none;transition:background .12s,color .12s}
+.pe-pt a.pe-pt-tab:hover{background:#dfe6f0;color:#111827;text-decoration:none}
+.pe-pt a.pe-pt-tab.active{background:#0b6bcb;color:#fff;box-shadow:0 2px 6px rgba(11,107,203,.35)}
+.pe-pt-badge{min-width:22px;height:20px;padding:0 7px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;line-height:1}
+.pe-pt-badge.loading,.pe-pt-badge.zero{background:#dde3ec;color:#6b7280}
+.pe-pt-badge.low{background:#fde68a;color:#92400e}
+.pe-pt-badge.high{background:#ef4444;color:#fff}
+.pe-pt a.active .pe-pt-badge.loading,.pe-pt a.active .pe-pt-badge.zero{background:rgba(255,255,255,.25);color:#fff}
+.pe-pt a.pe-pt-scanner{position:absolute;right:20px;top:50%;margin-top:4px;transform:translateY(-50%);display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:999px;border:1px solid #cfd6df;background:#fff;color:#374151;font-size:13px;font-weight:600;text-decoration:none}
+.pe-pt a.pe-pt-scanner:hover{background:#f3f6fa;text-decoration:none}
+.pe-pt a.pe-pt-scanner.active{background:#0b6bcb;border-color:#0b6bcb;color:#fff}
 `;
   document.head.appendChild(style);
 }
@@ -372,7 +397,7 @@ async function filterTask() {
     const types = Object.values(map).filter((type) => type.count > 0);
     const total = types.reduce((sum, type) => sum + type.count, 0);
 
-    injectTaskFilterStyles();
+    injectQueueStyles();
     section.querySelector(".pe-tf")?.remove();
     const bar = document.createElement("span");
     bar.className = "pe-tf";
@@ -388,42 +413,26 @@ async function filterTask() {
       return;
     }
 
-    let selected = null;
     const chips = [];
     const makeChip = (id, label, count, color) => {
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = `pe-tf-chip${id === null ? " pe-tf-all" : ""}`;
-      if (color) {
-        chip.style.background = color;
-        chip.style.color = readableTextColor(color);
-      }
-      const text = document.createElement("span");
-      text.textContent = label;
-      const badge = document.createElement("span");
-      badge.className = "pe-tf-count";
-      badge.textContent = count;
-      chip.append(text, badge);
+      const chip = makeQueueChip(label, count, color, id === null);
       chip.title =
         id === null
           ? `Show all tasks (${count})`
           : `Show only ${label} tasks (${count})`;
-      chip.addEventListener("click", () => apply(id === selected ? null : id));
+      chip.addEventListener("click", () => {
+        queueFilter.type = id === queueFilter.type ? null : id;
+        applyQueueFilters();
+        render();
+      });
       chips.push({ id, chip });
       return chip;
     };
 
-    function apply(id) {
-      selected = id;
-      tiles.forEach((tile) => {
-        tile.style.display =
-          id === null || tile.getAttribute("data-task-type-id") === id
-            ? ""
-            : "none";
-      });
-      bar.classList.toggle("filtering", id !== null);
-      chips.forEach(({ id: chipId, chip }) => {
-        const on = chipId === id;
+    function render() {
+      bar.classList.toggle("filtering", queueFilter.type !== null);
+      chips.forEach(({ id, chip }) => {
+        const on = id === queueFilter.type;
         chip.classList.toggle("on", on);
         chip.setAttribute("aria-pressed", String(on));
       });
@@ -434,7 +443,7 @@ async function filterTask() {
       bar.append(makeChip(type.id, type.label, type.count, type.color)),
     );
     section.append(bar);
-    apply(null);
+    render();
   } catch (error) {
     console.error("Error in filterTask:", error);
   }
@@ -493,28 +502,23 @@ function escapeTabText(value) {
 }
 
 function buildTabsHTML(sites, current, pathAndQuery, scannerHref, isScannerActive) {
+  injectQueueStyles();
   const tabs = sites
-    .map(
-      (site) => `
-          <li class="nav-item">
-            <a class="nav-link ${current && site.key === current.key ? "active" : ""}" id="${site.key}-tab" href="${escapeTabText(site.origin + pathAndQuery)}">${escapeTabText(site.label)}</a>
-          </li>`,
-    )
+    .map((site) => {
+      const active = current && site.key === current.key;
+      return `
+          <li>
+            <a class="pe-pt-tab${active ? " active" : ""}" id="${site.key}-tab" href="${escapeTabText(site.origin + pathAndQuery)}"${active ? ' aria-current="page"' : ""} title="${escapeTabText(site.label)} task queue">${escapeTabText(site.label)}<span class="pe-pt-badge loading">…</span></a>
+          </li>`;
+    })
     .join("");
   return `
-    <div class="content-container d-flex justify-content-between align-items-center">
-      <div class="flex-grow-1 d-flex justify-content-center">
-        <ul class="nav nav-tabs" id="myTab" role="tablist">${tabs}
-        </ul>
-      </div>
+    <div class="pe-pt">
+      <ul id="myTab" role="navigation" aria-label="Portal regions">${tabs}
+      </ul>
       ${
         scannerHref
-          ? `<label for="scanner-tab" title="Scanner Farm">
-               <a style="margin-right: 20px;" class="ms-3 ${isScannerActive ? "active" : ""}" 
-                  id="scanner-tab" href="${scannerHref}">
-                 <i class="fa fa-desktop" aria-hidden="true"></i>
-               </a>
-             </label>`
+          ? `<a class="pe-pt-scanner${isScannerActive ? " active" : ""}" id="scanner-tab" href="${escapeTabText(scannerHref)}" title="Scanner Farm"><i class="fa fa-desktop" aria-hidden="true"></i>Scanner Farm</a>`
           : ""
       }
     </div>
@@ -561,27 +565,28 @@ function updateBadge(tabId, number) {
   const tab = document.getElementById(tabId);
   if (!tab) return;
 
-  let badge = tab.querySelector(".tab-badge");
+  let badge = tab.querySelector(".pe-pt-badge");
   if (!badge) {
     badge = document.createElement("span");
-    badge.className = `tab-badge badge rounded-pill bg-${getBadgeColor(number)}`;
-    badge.style.cssText = "margin-left: 5px; min-width: 24px; text-align: center;";
     tab.appendChild(badge);
   }
-
-  badge.innerText = number;
-  badge.className = `tab-badge badge rounded-pill bg-${getBadgeColor(number)}`;
+  const n = parseInt(number, 10);
+  badge.textContent = Number.isNaN(n) ? "…" : String(n);
+  badge.className = `pe-pt-badge ${getBadgeLevel(n)}`;
+  const label = tab.firstChild?.textContent || "";
+  tab.title = Number.isNaN(n)
+    ? `${label} task queue`
+    : `${label}: ${n} task${n === 1 ? "" : "s"} waiting`;
 }
 
 /**
- * Determines badge color based on count
+ * Badge style for a count: none, under 10, or 10 and more.
  */
-function getBadgeColor(count) {
-  const num = parseInt(count, 10);
-  if (isNaN(num)) return "secondary";
-  if (num === 0) return "info";
-  if (num < 10) return "warning";
-  return "danger";
+function getBadgeLevel(num) {
+  if (Number.isNaN(num)) return "loading";
+  if (num === 0) return "zero";
+  if (num < 10) return "low";
+  return "high";
 }
 
 // ============================================================================

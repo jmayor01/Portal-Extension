@@ -380,11 +380,12 @@ function injectQueueStyles() {
 .pe-wf{display:flex;flex-wrap:wrap;align-items:center;gap:5px 4px;margin:6px 0 2px;font-size:12px;line-height:1.3}
 .pe-wf-row{display:inline-flex;align-items:center;gap:6px;padding:2px 10px 2px 2px;border-radius:999px;background:rgba(255,255,255,.82);border:1px solid rgba(0,0,0,.1);white-space:nowrap}
 .pe-wf-row.current{background:#fff;border-color:#0b6bcb;box-shadow:0 0 0 1px #0b6bcb}
-.pe-wf-stage{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:#fff;background:#6b7280}
-.pe-wf-row.done .pe-wf-stage{background:#16a34a}
-.pe-wf-row.waiting .pe-wf-stage{background:#d97706}
-.pe-wf-row.assigned .pe-wf-stage{background:#2563eb}
-.pe-wf-row.working .pe-wf-stage{background:#4f46e5}
+.pe-wf-stage{display:inline-flex;align-items:center;gap:5px;padding:1px 2px 1px 8px;border-radius:999px;font-size:11px;font-weight:700;color:var(--pe-wf-fg,#1f2937);background:var(--pe-wf-bg,#e5e7eb);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.pe-wf-ico{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;background:#fff;font-size:9px;line-height:1;color:#6b7280}
+.pe-wf-row.done .pe-wf-ico{color:#16a34a;font-size:10px}
+.pe-wf-row.waiting .pe-wf-ico{color:#d97706}
+.pe-wf-row.assigned .pe-wf-ico{color:#2563eb}
+.pe-wf-row.working .pe-wf-ico{color:#4f46e5}
 .pe-wf-name{color:#1f2937;font-weight:600}
 .pe-wf-state{color:#6b7280;font-size:11px;font-weight:500}
 .pe-wf-sep{color:rgba(0,0,0,.35);font-weight:700;padding:0 1px}
@@ -871,6 +872,46 @@ function parseActivity(text) {
   return { state: "other", who: t };
 }
 
+// Stage name -> its task color from Color Coded Task (user's own colors
+// first), e.g. "Access Control" -> "#9bdcde". Loaded once per page.
+let stageColorsPromise = null;
+function getStageColors() {
+  if (!stageColorsPromise) {
+    stageColorsPromise = getStorageData(["taskTypesList", "taskColorOverrides"])
+      .then((data) => {
+        const list =
+          Array.isArray(data.taskTypesList) && data.taskTypesList.length
+            ? data.taskTypesList
+            : typeof DEFAULT_TASK_TYPES !== "undefined"
+              ? DEFAULT_TASK_TYPES
+              : [];
+        const overrides = data.taskColorOverrides || {};
+        const colors = {};
+        list.forEach((t) => {
+          if (!t || t.active === false) return;
+          const color = overrides[t.key] || t.default_color;
+          if (!color) return;
+          [t.label, t.short_name].forEach((n) => {
+            if (n) colors[String(n).toLowerCase()] = color;
+          });
+        });
+        return colors;
+      })
+      .catch(() => ({}));
+  }
+  return stageColorsPromise;
+}
+
+function stageColor(colors, title, label) {
+  const t = String(title || "").toLowerCase();
+  if (colors[t]) return colors[t];
+  const l = String(label || "").toLowerCase();
+  if (colors[l]) return colors[l];
+  // "Monitor" vs. "Monitoring"
+  const near = t && Object.keys(colors).find((k) => k.startsWith(t));
+  return near ? colors[near] : null;
+}
+
 const ACTIVITY_ICONS = { done: "✓", waiting: "⏸", assigned: "●", working: "▶", other: "•" };
 const ACTIVITY_WORDS = { waiting: "waiting", assigned: "assigned", working: "in progress" };
 
@@ -903,7 +944,17 @@ function appendInfo(label, value, className, title, container) {
 
   const stage = document.createElement("span");
   stage.className = "pe-wf-stage";
-  stage.textContent = `${label.replace(/:$/, "")} ${ACTIVITY_ICONS[state]}`;
+  const short = label.replace(/:$/, "");
+  const ico = document.createElement("span");
+  ico.className = "pe-wf-ico";
+  ico.textContent = ACTIVITY_ICONS[state];
+  stage.append(short, ico);
+  getStageColors().then((colors) => {
+    const color = stageColor(colors, title, short);
+    if (!color) return;
+    stage.style.setProperty("--pe-wf-bg", color);
+    stage.style.setProperty("--pe-wf-fg", readableTextColor(color));
+  });
   const name = document.createElement("span");
   name.className = "pe-wf-name";
   name.textContent = who;
